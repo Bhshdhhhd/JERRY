@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dume"
+version = "0.1.0"
+description = "DUMe: an expressive desk-lamp companion robot trained with reinforcement learning in MuJoCo"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mujoco>=3.1",
+    "gymnasium>=0.29",
+    "stable-baselines3>=2.3",
+    "torch>=2.1",
+    "numpy",
+    "pyyaml",
+    "opencv-python",
+    "tensorboard",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

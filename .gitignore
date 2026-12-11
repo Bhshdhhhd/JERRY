@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+# Training output (large, reproducible from configs)
+runs/
+# Media drafts (final videos go in results/ via Git LFS or a link)
+*.mp4
+!results/**/*.mp4
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+.ipynb_checkpoints/
