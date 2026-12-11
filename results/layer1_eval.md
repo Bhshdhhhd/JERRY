@@ -1,10 +1,15 @@
 # Layer 1 evaluation
 
-5 episodes per target mode, seeds 0-4, 10 s each.
+Policy: `runs/layer1_run3_20261212-0139_s0/best/best_model.zip`  
+10 episodes per target mode, seeds 0-9, 10 s each.
 
 | Controller | Target | Mean err (deg) | Median err (deg) | Within 5 deg (%) | Re-acquire (s) | Jerk RMS (rad/s^3) | Energy (J) | Return |
 |---|---|---|---|---|---|---|---|---|
-| scripted baseline | smooth | 2.3 | 1.1 | 95 | - | 77 | 0.25 | 480 |
-| scripted baseline | still | 1.2 | 0.0 | 96 | - | 81 | 0.24 | 486 |
-| scripted baseline | jumps | 7.3 | 1.5 | 73 | 0.77 | 220 | 1.03 | 414 |
-| scripted baseline | drift | 6.1 | 5.3 | 42 | - | 81 | 0.37 | 421 |
+| scripted baseline | smooth | 5.0 | 2.9 | 88 | - | 91 | 0.57 | 692 |
+| scripted baseline | still | 3.2 | 2.2 | 87 | - | 66 | 0.18 | 685 |
+| scripted baseline | jumps | 10.2 | 3.0 | 67 | 0.66 | 247 | 1.37 | 603 |
+| scripted baseline | drift | 7.9 | 7.3 | 38 | - | 66 | 0.35 | 611 |
+| RL policy | smooth | 1.7 | 0.9 | 97 | - | 355 | 2.20 | 675 |
+| RL policy | still | 1.9 | 0.9 | 97 | - | 343 | 2.16 | 675 |
+| RL policy | jumps | 5.7 | 0.7 | 85 | 0.31 | 533 | 3.73 | 615 |
+| RL policy | drift | 2.0 | 0.8 | 97 | - | 347 | 2.32 | 673 |

@@ -7,9 +7,21 @@ W = GazeRewardWeights()
 Z = np.zeros(5)
 
 
-def test_perfect_tracking_scores_track_weight():
+def test_perfect_tracking_scores_both_tracking_weights():
     r, t = gaze_reward(0.0, Z, Z, 0.0, 0.0, False, 0, W)
-    assert np.isclose(r, W.track) and np.isclose(t["track"], W.track)
+    assert np.isclose(r, W.track + W.coarse)
+
+
+def test_coarse_term_rewards_improvement_far_from_target():
+    far, nearer = (gaze_reward(th, Z, Z, 0, 0, False, 0, W)[1]["coarse"] for th in (3.0, 2.0))
+    assert nearer > far
+
+
+def test_penalty_scale_scales_penalties():
+    args = (0.0, np.ones(5), -np.ones(5), 5.0, 2.0, False, 1, W)
+    full, small = gaze_reward(*args, 1.0)[1], gaze_reward(*args, 0.1)[1]
+    for k in ("smooth", "energy", "base", "limit"):
+        assert np.isclose(small[k], 0.1 * full[k])
 
 
 def test_tracking_term_decreases_with_error():

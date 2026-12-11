@@ -1,0 +1,57 @@
+run:
+  name: layer1_run3
+  seed: 0
+  total_timesteps: 2000000
+  n_envs: 2
+  checkpoint_every: 250000
+env:
+  id: DumeGaze-v0
+  kwargs:
+    frame_skip: 10
+    episode_seconds: 10.0
+    reward:
+      track: 1.0
+      sigma: 0.25
+      coarse: 0.5
+      smooth: 0.5
+      energy: 0.05
+      base: 0.05
+      collision: 1.0
+      limit: 0.05
+    target:
+      radius:
+      - 0.4
+      - 0.9
+      azimuth_deg:
+      - -100.0
+      - 100.0
+      height:
+      - 0.25
+      - 0.55
+      mode_probs:
+        smooth: 0.5
+        still: 0.1
+        jumps: 0.25
+        drift: 0.15
+curriculum:
+  start_speed: 0.3
+  end_speed: 1.0
+  penalty_start: 0.1
+  ramp_fraction: 0.5
+ppo:
+  learning_rate: 0.0003
+  n_steps: 1024
+  batch_size: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+  net_arch:
+  - 256
+  - 256
+  activation: tanh
+eval:
+  every: 100000
+  episodes: 20

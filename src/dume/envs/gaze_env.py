@@ -36,7 +36,7 @@ class DumeGazeEnv(gym.Env):
 
     def __init__(self, frame_skip: int = 10, episode_seconds: float = 10.0,
                  reward: dict | None = None, target: dict | None = None,
-                 init_noise_deg: dict | None = None, speed_scale: float = 1.0,
+                 init_noise_deg: dict | None = None, speed_scale: float = 1.0, penalty_scale: float = 1.0,
                  render_mode: str | None = None, render_size=(480, 640), camera: str = "three_quarter"):
         self.m, self.d = load_model()
         self.frame_skip = frame_skip
@@ -46,6 +46,7 @@ class DumeGazeEnv(gym.Env):
         self.target_cfg = TargetConfig(**(target or {}))
         self.init_noise = init_noise_deg or {"j1": 30, "j2": 30, "j3": 30, "j4": 30, "j5": 30}
         self.speed_scale = speed_scale
+        self.penalty_scale = penalty_scale
         self.render_mode, self.render_size, self.camera = render_mode, render_size, camera
         self._renderer = None
 
@@ -67,6 +68,10 @@ class DumeGazeEnv(gym.Env):
     def set_speed_scale(self, s: float) -> None:
         """Curriculum hook: scale target speeds (applies from the next reset)."""
         self.speed_scale = float(s)
+
+    def set_penalty_scale(self, s: float) -> None:
+        """Curriculum hook: scale the smoothness/energy/base/limit penalties (0-1)."""
+        self.penalty_scale = float(s)
 
     def _target_pos(self):
         return self.d.mocap_pos[0].copy()
@@ -130,7 +135,8 @@ class DumeGazeEnv(gym.Env):
         q = d.qpos[self.qadr]
         n_near = int(np.sum((q - self.lo < LIMIT_MARGIN) | (self.hi - q < LIMIT_MARGIN)))
         reward, terms = gaze_reward(theta, action, self.prev_action, energy / self.dt,
-                                    d.qvel[self.vadr][0], d.ncon > 0, n_near, self.w)
+                                    d.qvel[self.vadr][0], d.ncon > 0, n_near, self.w,
+                                    self.penalty_scale)
         self.prev_action = action
         truncated = self.steps >= self.max_steps
         info = self._info(terms, theta=theta, energy=energy)

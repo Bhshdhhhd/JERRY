@@ -30,17 +30,22 @@ ENVS = {"DumeGaze-v0": DumeGazeEnv}
 
 
 class CurriculumCallback(BaseCallback):
-    """Ramps the target's speed from start_speed to end_speed over ramp_fraction of training."""
+    """Over ramp_fraction of training, ramps the target speed (start_speed -> end_speed) and the
+    penalty weights (penalty_start -> 1.0), so the policy learns to track first, then to be smooth."""
 
-    def __init__(self, total, start, end, ramp_fraction):
+    def __init__(self, total, cfg):
         super().__init__()
-        self.total, self.start, self.end, self.ramp = total, start, end, ramp_fraction
+        self.total, self.c = total, cfg
 
     def _on_rollout_start(self):
-        frac = min(1.0, self.num_timesteps / max(1, self.ramp * self.total))
-        s = self.start + (self.end - self.start) * frac
-        self.training_env.env_method("set_speed_scale", s)
-        self.logger.record("curriculum/target_speed", s)
+        c = self.c
+        frac = min(1.0, self.num_timesteps / max(1, c["ramp_fraction"] * self.total))
+        speed = c["start_speed"] + (c["end_speed"] - c["start_speed"]) * frac
+        pen = c.get("penalty_start", 1.0) + (1.0 - c.get("penalty_start", 1.0)) * frac
+        self.training_env.env_method("set_speed_scale", speed)
+        self.training_env.env_method("set_penalty_scale", pen)
+        self.logger.record("curriculum/target_speed", speed)
+        self.logger.record("curriculum/penalty_scale", pen)
 
     def _on_step(self):
         return True
@@ -121,7 +126,7 @@ def main():
                      callback_on_new_best=SaveVecNormalizeOnBest(venv, run_dir / "best" / "vecnormalize.pkl")),
     ]
     if cur:
-        callbacks.append(CurriculumCallback(total, cur["start_speed"], cur["end_speed"], cur["ramp_fraction"]))
+        callbacks.append(CurriculumCallback(total, cur))
 
     print(f"Training {total:,} steps with {n_envs} envs -> {run_dir}")
     t0 = time.time()
