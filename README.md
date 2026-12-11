@@ -44,6 +44,17 @@ and the lamp's light are dimmable. See [docs/design.md](docs/design.md) for the 
 | Targets | Four motion modes: smooth, still, jumps, drift. A curriculum ramps target speed from 0.3 to 1.0. |
 | Baseline | Resolved-rate (Jacobian) look-at controller, `src/dume/controllers/scripted.py` |
 
+### Current result (run 3, 2M steps)
+
+Compared with the scripted baseline on the same seeds, the PPO policy:
+- keeps the gaze within 5 deg of the target 85-97 % of the time (baseline 38-88 %)
+- has a median error of 0.7-0.9 deg (baseline 2.2-7.3 deg)
+- re-finds a jumped target in 0.31 s (baseline 0.66 s)
+
+It still moves less smoothly and uses more energy than the baseline; that is the next thing to fix.
+Full table: [results/layer1_eval.md](results/layer1_eval.md). What each run changed and why:
+[docs/experiments.md](docs/experiments.md). Demo video: `results/videos/layer1_run3_policy.mp4`.
+
 ## Setup
 
 Python 3.10+. From the repo root, inside a virtual environment:
