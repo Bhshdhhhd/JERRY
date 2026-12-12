@@ -19,8 +19,8 @@ def test_coarse_term_rewards_improvement_far_from_target():
 
 def test_penalty_scale_scales_penalties():
     args = (0.0, np.ones(5), -np.ones(5), 5.0, 2.0, False, 1, W)
-    full, small = gaze_reward(*args, 1.0)[1], gaze_reward(*args, 0.1)[1]
-    for k in ("smooth", "energy", "base", "limit"):
+    full, small = gaze_reward(*args, 1.0, 500.0, 1.0)[1], gaze_reward(*args, 0.1, 500.0, 1.0)[1]
+    for k in ("smooth", "energy", "base", "arm", "limit"):
         assert np.isclose(small[k], 0.1 * full[k])
 
 
@@ -30,6 +30,6 @@ def test_tracking_term_decreases_with_error():
 
 
 def test_penalties_are_negative():
-    _, t = gaze_reward(0.0, np.ones(5), -np.ones(5), 5.0, 2.0, True, 2, W)
-    for k in ("smooth", "energy", "base", "collision", "limit"):
+    _, t = gaze_reward(0.0, np.ones(5), -np.ones(5), 5.0, 2.0, True, 2, W.__class__(accel=1e-4, arm=0.3), 1.0, 500.0, 1.0)
+    for k in ("smooth", "energy", "accel", "base", "arm", "collision", "limit"):
         assert t[k] < 0

@@ -111,8 +111,7 @@ def main():
                         d.mocap_pos[0] = target_path(d.time)
                     env._target_vel = (d.mocap_pos[0] - old) / env.dt
                     action, _ = policy.predict(env.observe())
-                    env.apply_action(action)
-                    env.prev_action = np.asarray(action, float)
+                    env.prev_action = env.apply_action(action)
                 for _ in range(steps_per_sync):       # 8 physics steps (2 ms each) between them
                     if args.moving:
                         d.mocap_pos[0] = target_path(d.time)

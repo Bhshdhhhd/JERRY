@@ -51,7 +51,9 @@ Compared with the scripted baseline on the same seeds, the PPO policy:
 - has a median error of 0.7-0.9 deg (baseline 2.2-7.3 deg)
 - re-finds a jumped target in 0.31 s (baseline 0.66 s)
 
-It still moves less smoothly and uses more energy than the baseline; that is the next thing to fix.
+It still moves less smoothly and uses more energy than the baseline. Two attempts to fix that (runs 4
+and 5) did not beat run 3, so run 3 is the Layer 1 policy and the default config reproduces it.
+Next: three seeds (`bash scripts/train_seeds.sh`) to measure run-to-run variance.
 Full table: [results/layer1_eval.md](results/layer1_eval.md). What each run changed and why:
 [docs/experiments.md](docs/experiments.md). Demo video: `results/videos/layer1_run3_policy.mp4`.
 
@@ -70,6 +72,9 @@ pytest                      # model, environment and reward tests
 # Train (settings in configs/layer1_gaze.yaml; output in runs/<name>_<date>_s<seed>/)
 python scripts/train.py --config configs/layer1_gaze.yaml
 tensorboard --logdir runs
+
+# Three seeds of a config, evaluated and summarised (mean +/- std) -> results/seeds/summary.md
+bash scripts/train_seeds.sh
 
 # Evaluate: scripted baseline vs trained policy -> results/layer1_eval.md
 python scripts/evaluate.py --run runs/<run folder>
@@ -97,7 +102,7 @@ src/dume/
   controllers/      scripted baseline
   perception/, behavior/, runtime/   Layer 3, planned
   utils/            configs, policy loading, metrics
-scripts/            train, evaluate, record_video, view_live, sensor_dashboard
+scripts/            train, train_seeds.sh, summarize_seeds, evaluate, record_video, view_live, sensor_dashboard
 tests/              pytest suite
 runs/               training output (not in git)
 results/            curated metrics, plots, videos

@@ -52,3 +52,22 @@ def test_baseline_tracks_each_mode(env, mode):
         obs, r, _, _, info = env.step(a)
         errs.append(info["gaze_err_deg"])
     assert np.median(errs[100:]) < 10.0        # after 2 s the head is on target most of the time
+
+
+def test_action_filter_blends_with_previous():
+    e = DumeGazeEnv(action_filter=0.3)
+    e.reset(seed=0)
+    first = e.apply_action(np.ones(5))
+    np.testing.assert_allclose(first, 0.7 * np.ones(5))        # previous applied action was 0
+    e.prev_action = first
+    second = e.apply_action(np.ones(5))
+    np.testing.assert_allclose(second, 0.3 * 0.7 + 0.7)
+    e.close()
+
+
+def test_step_reports_arm_and_acceleration_penalties():
+    e = DumeGazeEnv(reward={"accel": 1e-4, "arm": 0.3})
+    e.reset(seed=0)
+    *_, info = e.step(np.ones(5))
+    assert info["r_accel"] < 0 and info["r_arm"] < 0
+    e.close()
