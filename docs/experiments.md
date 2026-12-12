@@ -1,4 +1,6 @@
-# Layer 1 experiment log
+# Experiment log
+
+## Layer 1: gaze tracking
 
 All runs: PPO (Stable-Baselines3), 2,000,000 steps, 2 parallel environments (cloud CPU, ~25-27 min each),
 seed 0. Evaluation: 10 episodes per target mode, seeds 0-9, same seeds for the scripted baseline.
@@ -53,3 +55,42 @@ default (`action_filter`, `reward.accel`, `reward.arm`).
    reason: the baseline moves only J1, J4 and J5, while the policy also uses the shoulder and elbow.
    Re-test the run 4/5 options with several seeds and longer training, one change at a time.
 3. **Robustness for the real lamp.** Randomize masses, motor gains and action delay.
+
+
+## Layer 2: one policy, many personalities
+
+All runs: `configs/layer2_moods.yaml` (DumeMood-v0, Layer 1 run 3 settings underneath), moods curious and
+sleepy, PPO, 3,000,000 steps, 2 environments (cloud CPU, ~36 min each), seed 0. Evaluation
+(`scripts/evaluate_moods.py`): 10 episodes x 3 target motions (smooth, still, jumps) per mood, same seeds
+for every mood, with the Layer 1 run 3 policy as a neutral reference. Configs and tables:
+`results/experiments/layer2/`.
+
+| Run | Change | Curious: eye-to-target / eye height / head speed / energy | Sleepy: eye height / energy | Verdict |
+|---|---|---|---|---|
+| neutral | Layer 1 run 3 | 0.71 m / 0.31 m / 0.36 rad/s / 2.7 J | 0.31 m / 2.7 J | reference |
+| 1 | moods as designed | 0.52 m / 0.37 m / **3.57 rad/s** / **16.9 J** | 0.20 m / 1.2 J | curious wobbles |
+| 2 | curious energy weight 0.05 -> 0.2 | 0.65 m / 0.31 m / 0.56 rad/s / 3.1 J | 0.21 m / 1.7 J | calm but bland |
+| 3 | + curious style weights x2 (lean-in 1.0, head-high 0.6) | **0.46 m / 0.40 m / 0.57 rad/s / 2.8 J** | **0.23 m / 1.05 J** | **distinct and smooth: the Layer 2 policy** |
+
+**Run 1.** Both moods learned their styles, but curious's head pitch swung at ~3.3 rad/s and reversed
+~3 times a second on a still target (a ~1.5 Hz wobble). The energy penalty (~0.09 per step) was small next
+to the lean-in and head-high rewards. Same failure as Layer 1 run 1.
+
+**Run 2.** Raising curious's energy weight removed the wobble, but the style rewards were now too weak to
+pay for: curious's height matched neutral and it barely leaned in.
+
+**Run 3.** Doubling curious's style weights restored the personality while keeping the energy cost.
+Curious leans closest (0.46 m) with the head highest (0.40 m); sleepy droops (0.23 m) and uses the least
+energy (1.05 J). On a still target both hold steady (no joint reverses more than 0.3 times a second).
+Tracking stays good: gaze error 5.3 deg (curious), 4.2 deg (sleepy), against 3.1 deg neutral.
+
+**Lesson.** A style term and the energy cost must be balanced: too little energy cost and the style is
+bought with jitter; too much and the policy settles for the cheapest, neutral behaviour.
+
+### Next steps
+1. Three seeds of run 3's config to check the result is typical (`bash scripts/train_seeds.sh configs/layer2_moods.yaml`;
+   then `evaluate_moods.py` per run).
+2. Add excited and shy (already defined in `style.py`; add them to `moods:` in the config) and retrain.
+   Expect the same balancing of style weights against energy.
+3. Curious re-acquires a jumped target more slowly (0.57 s) than neutral (0.31 s); the design said "quick".
+   A small reward for fast re-acquisition in curious mood could fix it.

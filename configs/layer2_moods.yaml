@@ -1,0 +1,54 @@
+# Layer 2: one policy, many personalities. Train with:
+#   python scripts/train.py --config configs/layer2_moods.yaml
+# The Layer 1 settings (run 3) underneath, plus a mood input and per-mood style rewards.
+# Moods and their default definitions: src/dume/envs/rewards/style.py (override them under mood_overrides).
+run:
+  name: layer2_moods
+  seed: 0
+  total_timesteps: 3_000_000
+  n_envs: 10                 # M3 Pro: 11-12 cores; leave one or two free
+  checkpoint_every: 250_000  # timesteps
+env:
+  id: DumeMood-v0
+  kwargs:
+    moods: [curious, sleepy]     # first pass; add excited and shy later
+    mood_overrides: {}           # e.g. {sleepy: {speed_scale: 0.3, style: {low_w: 0.6}}}
+    frame_skip: 10           # 500 Hz physics -> 50 Hz policy
+    episode_seconds: 10.0
+    action_filter: 0.0       # optional command smoothing: applied = f * previous + (1 - f) * new (0.3 tried in run 4)
+    reward:                  # dume.envs.rewards.gaze.GazeRewardWeights
+      track: 1.0
+      sigma: 0.25
+      coarse: 0.5            # dense term: rewards any improvement, even from far away
+      smooth: 0.50
+      energy: 0.05
+      accel: 0.0             # optional joint acceleration penalty (1e-4 tried in run 4)
+      base: 0.05
+      arm: 0.0               # optional shoulder + elbow speed penalty (0.3 tried in run 5)
+      collision: 1.0
+      limit: 0.05
+    target:                  # dume.sim.targets.TargetConfig
+      radius: [0.4, 0.9]
+      azimuth_deg: [-100.0, 100.0]
+      height: [0.25, 0.55]
+      mode_probs: {smooth: 0.5, still: 0.1, jumps: 0.25, drift: 0.15}
+curriculum:                  # both ramp linearly over the first part of training
+  start_speed: 0.3           # target speed scale
+  end_speed: 1.0
+  penalty_start: 0.1         # smoothness/energy/base/limit penalties start at 10 % strength
+  ramp_fraction: 0.5
+ppo:
+  learning_rate: 3.0e-4
+  n_steps: 1024              # per env, per update
+  batch_size: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+  net_arch: [256, 256]
+  activation: tanh
+eval:
+  every: 100_000             # timesteps
+  episodes: 20

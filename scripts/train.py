@@ -24,9 +24,10 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNorm
 
 from dume import REPO_ROOT
 from dume.envs.gaze_env import DumeGazeEnv
+from dume.envs.mood_env import DumeMoodEnv
 from dume.utils.config import load_config, save_config
 
-ENVS = {"DumeGaze-v0": DumeGazeEnv}
+ENVS = {"DumeGaze-v0": DumeGazeEnv, "DumeMood-v0": DumeMoodEnv}
 
 
 class CurriculumCallback(BaseCallback):
@@ -60,7 +61,7 @@ class InfoLogger(BaseCallback):
     def _on_step(self):
         for info in self.locals["infos"]:
             for k, v in info.items():
-                if k == "gaze_err_deg" or k.startswith("r_"):
+                if k in ("gaze_err_deg", "eye_height", "eye_dist") or k.startswith(("r_", "s_")):
                     self.buf.setdefault(k, []).append(v)
         return True
 

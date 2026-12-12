@@ -51,6 +51,7 @@ class DumeGazeEnv(gym.Env):
         self.speed_scale = speed_scale
         self.penalty_scale = penalty_scale
         self.action_filter = float(action_filter)
+        self.speed_limit = MAX_SPEED.copy()      # per-joint rad/s; Layer 2 moods can lower it
         self.render_mode, self.render_size, self.camera = render_mode, render_size, camera
         self._renderer = None
 
@@ -98,7 +99,7 @@ class DumeGazeEnv(gym.Env):
         a = np.clip(np.asarray(action, float), -1, 1)
         b = self.action_filter
         applied = b * self.prev_action + (1.0 - b) * a
-        tgt = self.d.ctrl[self.act] + applied * MAX_SPEED * self.dt
+        tgt = self.d.ctrl[self.act] + applied * self.speed_limit * self.dt
         self.d.ctrl[self.act] = np.clip(tgt, self.lo, self.hi)
         return applied
 

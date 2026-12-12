@@ -11,8 +11,8 @@ Each layer builds on the one before it.
 
 | Layer | What it adds | Status |
 |---|---|---|
-| **1. Gaze tracking** | A policy keeps the head's gaze on a moving target, smoothly and with little energy | **In progress** |
-| 2. Personalities | A mood input (curious, shy, excited, sleepy) and a style reward per mood; one network, many styles | Planned |
+| **1. Gaze tracking** | A policy keeps the head's gaze on a moving target, smoothly and with little energy | **Done** (run 3) |
+| **2. Personalities** | A mood input (curious, shy, excited, sleepy) and a style reward per mood; one network, many styles | **First pass done** (curious + sleepy) |
 | 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer on top of the learned controller | Planned |
 | 4. Still a lamp | Keep a book on the desk lit while glancing at the user: usefulness against expressiveness | Planned |
 
@@ -57,6 +57,27 @@ Next: three seeds (`bash scripts/train_seeds.sh`) to measure run-to-run variance
 Full table: [results/layer1_eval.md](results/layer1_eval.md). What each run changed and why:
 [docs/experiments.md](docs/experiments.md). Demo video: `results/videos/layer1_run3_policy.mp4`.
 
+## Layer 2: personalities
+
+| | |
+|---|---|
+| Environment | `DumeMood-v0` (`src/dume/envs/mood_env.py`): Layer 1 task + a one-hot mood input (27 observations) |
+| Moods | Defined in `src/dume/envs/rewards/style.py`: each sets a speed scale, action smoothing, Layer 1 weight changes and a style reward |
+| Trained | curious and sleepy (`configs/layer2_moods.yaml`); excited and shy are defined, not yet trained |
+
+### Current result (run 3, 3M steps)
+
+| | Neutral (Layer 1) | Curious | Sleepy |
+|---|---|---|---|
+| Eye-to-target distance | 0.71 m | **0.46 m** (leans in) | 0.60 m |
+| Eye height | 0.31 m | **0.40 m** (head up) | **0.23 m** (droops) |
+| Energy per episode | 2.7 J | 2.8 J | **1.05 J** |
+| Gaze error | 3.1 deg | 5.3 deg | 4.2 deg |
+
+One network does the same tracking task in visibly different styles. Full table:
+[results/layer2_eval.md](results/layer2_eval.md); runs: [docs/experiments.md](docs/experiments.md);
+video: `results/videos/layer2_moods.mp4`.
+
 ## Setup
 
 Python 3.10+. From the repo root, inside a virtual environment:
@@ -82,7 +103,13 @@ python scripts/evaluate.py --run runs/<run folder>
 # Demo video -> results/videos/
 python scripts/record_video.py --run runs/<run folder>
 
+# Layer 2: train, evaluate per mood (vs the Layer 1 policy), record all moods
+python scripts/train.py --config configs/layer2_moods.yaml
+python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer1 run>
+python scripts/record_moods.py --run runs/<layer2 run>
+
 # Interactive viewer with live sensor feeds (macOS: use mjpython)
+mjpython scripts/view_live.py --policy runs/<layer2 run>      # switch mood with the mood_select slider
 mjpython scripts/view_live.py --policy runs/<run folder>    # the trained policy drives the lamp
 mjpython scripts/view_live.py                               # drive the lamp yourself
 
@@ -97,12 +124,13 @@ assets/mjcf/        MuJoCo model (dume.xml) and its generator
 configs/            one YAML config per experiment / layer
 src/dume/
   sim/              model loading, brightness, sensors, target motion (shared by all layers)
-  envs/             gaze_env (L1); mood_env (L2) and lamp_task_env (L4), planned
-  envs/rewards/     gaze (L1); style (L2) and illumination (L4), planned
+  envs/             gaze_env (L1), mood_env (L2); lamp_task_env (L4), planned
+  envs/rewards/     gaze (L1), style (L2); illumination (L4), planned
   controllers/      scripted baseline
   perception/, behavior/, runtime/   Layer 3, planned
   utils/            configs, policy loading, metrics
-scripts/            train, train_seeds.sh, summarize_seeds, evaluate, record_video, view_live, sensor_dashboard
+scripts/            train, train_seeds.sh, summarize_seeds, evaluate, evaluate_moods, record_video,
+                    record_moods, view_live, sensor_dashboard
 tests/              pytest suite
 runs/               training output (not in git)
 results/            curated metrics, plots, videos

@@ -17,6 +17,7 @@ Run (macOS needs mjpython for this kind of viewer):
     mjpython scripts/view_live.py --track      # head follows the target
     mjpython scripts/view_live.py --track --moving   # target moves on its own and the head follows
     mjpython scripts/view_live.py --policy runs/layer1_gaze_...   # the trained RL policy drives the lamp
+    mjpython scripts/view_live.py --policy runs/layer2_moods_...  # mood policy; switch with the mood_select slider
 
 Run from the repo root after `pip install -e .`.
 """
@@ -79,9 +80,12 @@ def main():
     if args.policy:
         from pathlib import Path
         from dume.envs.gaze_env import DumeGazeEnv
+        from dume.envs.mood_env import DumeMoodEnv
         from dume.utils.config import load_config
         from dume.utils.policy import TrainedPolicy
-        env = DumeGazeEnv(**load_config(Path(args.policy) / "config.yaml")["env"].get("kwargs", {}))
+        run_cfg = load_config(Path(args.policy) / "config.yaml")["env"]
+        env_cls = DumeMoodEnv if run_cfg["id"] == "DumeMood-v0" else DumeGazeEnv
+        env = env_cls(**run_cfg.get("kwargs", {}))
         env.reset(seed=0, options={"target_mode": "still"})
         policy = TrainedPolicy(args.policy)
         lamp = Lamp(env.m, env.d)
@@ -90,6 +94,12 @@ def main():
     else:
         lamp = Lamp()
     m, d = lamp.m, lamp.d
+    mood_id = m.actuator("mood_select").id
+    if env is not None and hasattr(env, "set_mood"):
+        from dume.envs.rewards.style import MOODS
+        d.ctrl[mood_id] = MOODS.index(env.mood)
+        print(f"Moods in this policy: {', '.join(env.moods)}. Use the mood_select slider: "
+              "0 curious, 1 shy, 2 excited, 3 sleepy.")
     state = {"track": args.track}
 
     def on_key(key):
@@ -110,6 +120,11 @@ def main():
                     if args.moving:
                         d.mocap_pos[0] = target_path(d.time)
                     env._target_vel = (d.mocap_pos[0] - old) / env.dt
+                    if hasattr(env, "set_mood"):          # Layer 2: the mood_select slider picks the mood
+                        wanted = MOODS[int(round(float(np.clip(d.ctrl[mood_id], 0, 3))))]
+                        state["mood"] = wanted if wanted in env.moods else f"{wanted} (not trained)"
+                        if wanted in env.moods and wanted != env.mood:
+                            env.set_mood(wanted)
                     action, _ = policy.predict(env.observe())
                     env.prev_action = env.apply_action(action)
                 for _ in range(steps_per_sync):       # 8 physics steps (2 ms each) between them
@@ -157,10 +172,11 @@ def main():
 
                 names = ["J1 base yaw", "J2 shoulder", "J3 elbow", "J4 head pitch", "J5 head pan"]
                 left = "\n".join(names + ["", "gaze error", "target (true)", "target (sensed)",
-                                          "brightness", "tracking"])
+                                          "brightness", "tracking"] + (["mood"] if "mood" in state else []))
                 right = "\n".join([f"{a:6.1f} deg {t:6.3f} Nm" for a, t in zip(q, tau)] +
                                   ["", f"{gaze_err:.1f} deg", f"{surface:.2f} m", f"{sensed:.2f} m",
-                                   f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)"])
+                                   f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)"]
+                                  + ([state["mood"]] if "mood" in state else []))
                 viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_100, mujoco.mjtGridPos.mjGRID_TOPRIGHT,
                                   left, right))
 
