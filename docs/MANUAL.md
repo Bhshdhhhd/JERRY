@@ -10,8 +10,8 @@ The project is built in four layers, each added on top of the one before:
 
 | Layer | Goal | Status |
 | --- | --- | --- |
-| 1. Gaze tracking | One policy keeps the head's gaze on a moving target, smoothly and with little energy | Built; run 3 trained and evaluated |
-| 2. Personalities | A mood input (curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | Planned |
+| 1. Gaze tracking | One policy keeps the head's gaze on a moving target, smoothly and with little energy | Done: run 3 is the policy |
+| 2. Personalities | A mood input (curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | First pass done: curious + sleepy (run 3) |
 | 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer over the learned controller | Planned |
 | 4. Still a lamp | Keep a book on the desk lit while glancing at the user: usefulness against expressiveness | Planned |
 
@@ -278,6 +278,17 @@ bash scripts/train_seeds.sh configs/layer1_gaze.yaml 0 1 2 3 4
 
 Each seed takes about 10–15 minutes on the M3 Pro. To summarise runs you evaluated yourself: `python scripts/summarize_seeds.py results/seeds/*_eval.csv`.
 
+### Layer 2 commands
+
+| Task | Command |
+| --- | --- |
+| Train the mood policy | `python scripts/train.py --config configs/layer2_moods.yaml` (\~20–40 min on the M3 Pro) |
+| Evaluate per mood, vs the Layer 1 policy | `python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer1 run>` → `results/layer2_eval.md` |
+| Video of every mood on the same target | `python scripts/record_moods.py --run runs/<layer2 run>` → `results/videos/layer2_moods.mp4` |
+| Live, switching moods | `mjpython scripts/view_live.py --policy runs/<layer2 run>`, then move the `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy) |
+
+The current Layer 2 policy is `runs/layer2_run3_20261213-0219_s0`.
+
 ### Watching training in TensorBoard
 
 | Plot | Healthy sign |
@@ -476,7 +487,7 @@ To back the repo up on GitHub, create an empty repository there, then run `git r
 
 ## 10. Extending to Layers 2–4
 
-Each layer adds files and leaves earlier ones unchanged, so Layer 1 results stay reproducible. The placeholders already exist in the repo.
+Each layer adds files and leaves earlier ones unchanged, so earlier results stay reproducible. Layer 2's first pass is built (section 12). The placeholders already exist in the repo.
 
 | Layer | New code | New config | Builds on |
 | --- | --- | --- | --- |
@@ -524,15 +535,59 @@ The light cone can reuse the lidar's ray-casting code in `sim/sensors.py`. The r
 
 The venvs are in `~/Projects/robotics/venvs/` (seen in an earlier error message). If commands cannot find them, check with `ls ~/Projects/robotics/venvs ~/venvs`.
 
-## 12. Status and next steps
+## 12. Layer 2: personalities
 
-Layer 1 is delivered. Run 3 tracks better than the scripted baseline on every tracking metric but is not yet as smooth or efficient. Runs 4 and 5 tested two smoothing fixes; neither helped. The repo has 5 commits and 20 passing tests.
+One network tracks the user in visibly different styles, chosen by a mood input. The first pass trains two moods, curious and sleepy; excited and shy are defined but not yet trained.
 
-- [ ] Unpack the repo on the Mac and confirm `pytest` passes (20 tests).
-- [ ] Three seeds of the run 3 config at 3M steps: `bash scripts/train_seeds.sh` (\~30–45 min). Use the mean ± std in the application.
-- [ ] If the seeds vary a lot, re-test the smoothing options with several seeds, one change at a time.
-- [ ] Record the final Layer 1 video from the best seed (`record_video.py`).
-- [ ] Layer 2: two moods first (e.g. curious and sleepy), with per-mood metrics.
+### How it works
+
+`DumeMoodEnv` (`DumeMood-v0`, `src/dume/envs/mood_env.py`) is the Layer 1 environment plus a mood. Each episode picks a mood from the config's `moods` list; the policy sees it as 4 extra observation numbers (one-hot, order curious, shy, excited, sleepy), 27 in total. The mood changes four things:
+
+| Lever | Effect |
+| --- | --- |
+| `speed_scale` | Fraction of each motor's speed limit |
+| `action_filter` | Smoothing of commands |
+| `weights` | Changes to the Layer 1 reward weights |
+| `style` | An extra reward describing how the mood should look |
+
+All four moods are defined in `src/dume/envs/rewards/style.py` (`MOOD_DEFAULTS`). Override any of them in the config under `mood_overrides`, e.g. `{sleepy: {speed_scale: 0.3}}`.
+
+### The moods
+
+| Mood | Looks like | Made by |
+| --- | --- | --- |
+| Curious | Leans toward you, head high | Reward for the eye \~30 cm from you (weight 1.0) and for head height (0.6); energy weight 0.2 |
+| Sleepy | Droops low, slow, follows with a lag | Reward for a low head (0.5); 35 % motor speed; smoothing 0.6; tracking weights halved |
+| Excited (not trained yet) | Lively, bobbing head | Reward for head speed up to 3 rad/s; no smoothness penalty |
+| Shy (not trained yet) | Keeps its distance, head low, glances 15–25° past you | Reward for gazing just past you, more when close; for distance; for a low head |
+
+### Result (run 3, 3M steps)
+
+|  | Neutral (Layer 1) | Curious | Sleepy |
+| --- | --- | --- | --- |
+| Eye-to-target distance | 0.71 m | **0.46 m** (leans in) | 0.60 m |
+| Eye height | 0.31 m | **0.40 m** (head up) | **0.23 m** (droops) |
+| Head speed | 0.36 rad/s | 0.57 rad/s | 0.37 rad/s |
+| Energy per episode | 2.7 J | 2.8 J | **1.05 J** |
+| Gaze error | 3.1° | 5.3° | 4.2° |
+
+It took three runs. Run 1's curious wobbled at about 1.5 Hz (energy too cheap); run 2 fixed that with a higher energy weight but lost the personality; run 3 doubled curious's style weights and got both. The lesson: a style reward and the energy cost must be balanced. Details: `docs/experiments.md`.
+
+### Adding excited and shy
+
+1. Add them to `moods:` in `configs/layer2_moods.yaml`.
+2. Train, then run `evaluate_moods.py`.
+3. If a mood jitters, raise its energy weight; if it looks neutral, raise its style weights. Change one thing per run.
+
+## 13. Status and next steps
+
+Layers 1 and 2 are delivered. The Layer 1 policy (run 3) out-tracks the scripted baseline but is less smooth. The Layer 2 policy (run 3) shows two distinct, smooth personalities, curious and sleepy. The repo has 7 commits and 28 passing tests.
+
+- [ ] Unpack the repo on the Mac and confirm `pytest` passes (28 tests).
+- [ ] Watch both policies live: `mjpython scripts/view_live.py --policy runs/layer2_run3_20261213-0219_s0` and move the `mood_select` slider.
+- [ ] Three seeds of each layer's config (`bash scripts/train_seeds.sh` for Layer 1; train `configs/layer2_moods.yaml` with `--seed 1` and `--seed 2` and run `evaluate_moods.py` for Layer 2). Use the mean ± std in the application.
+- [ ] Layer 2: add excited and shy, balancing style weights against energy.
+- [ ] Final videos for the application: `record_video.py` (Layer 1) and `record_moods.py` (Layer 2).
 - [ ] Layers 3 and 4: proposed as summer research in the ETH SSRF application.
 
 Related documents in the repo: `docs/design.md` (robot design), `docs/experiments.md` (experiment log), `README.md` (summary).
