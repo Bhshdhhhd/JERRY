@@ -1,2 +1,5 @@
-"""Layer 3 (planned): the attention-and-affect layer. Rule-based mood state machine
-(e.g. fast approach -> shy, 20 s still -> sleepy, waving -> excited) with hysteresis."""
+"""Behaviour layer (Layer 3): decides what the lamp does and how it feels, on top of the learned controller.
+
+  sleep.py     sleep/wake state machine and keyframed animations (falling asleep, waking up)
+  mood_fsm.py  (planned) rule-based mood switching from webcam cues, with hysteresis
+"""

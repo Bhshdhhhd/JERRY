@@ -1,8 +1,9 @@
 """Layer 2 environment: DumeMoodEnv (Gymnasium id DumeMood-v0).
 
 The Layer 1 gaze task, done in a chosen personality. Each episode picks a mood from `moods`;
-the policy sees it as a one-hot vector appended to the Layer 1 observation (23 + 4 = 27 numbers,
-order: curious, shy, excited, sleepy). The mood sets the motor speed scale, the action filter,
+the policy sees it as a one-hot vector over `mood_vocab` appended to the Layer 1 observation
+(23 + 5 = 28 numbers, order: curious, shy, excited, sleepy, awake). Policies trained before 'awake'
+existed used the first four moods only (27 numbers); their run configs set mood_vocab accordingly. The mood sets the motor speed scale, the action filter,
 the Layer 1 reward weights and an extra style reward (dume.envs.rewards.style).
 
 Choose the mood for an episode with reset(options={"mood": "sleepy"}), or switch it live with
@@ -22,11 +23,13 @@ from dume.sim.lamp import MAX_SPEED, gaze_frame
 
 
 class DumeMoodEnv(DumeGazeEnv):
-    def __init__(self, moods=("curious", "sleepy"), mood_overrides: dict | None = None, **gaze_kwargs):
+    def __init__(self, moods=("curious", "sleepy"), mood_overrides: dict | None = None,
+                 mood_vocab=None, **gaze_kwargs):
         super().__init__(**gaze_kwargs)
-        unknown = set(moods) - set(MOODS)
+        self.vocab = tuple(mood_vocab) if mood_vocab else MOODS
+        unknown = set(moods) - set(self.vocab)
         if unknown:
-            raise ValueError(f"unknown moods {unknown}; expected some of {MOODS}")
+            raise ValueError(f"unknown moods {unknown}; expected some of {self.vocab}")
         self.moods = tuple(moods)
         self.specs = {}
         for name in MOODS:
@@ -39,7 +42,7 @@ class DumeMoodEnv(DumeGazeEnv):
                 style={**base.style, **o.get("style", {})})
         self.base_weights: GazeRewardWeights = self.w
         self.base_filter = self.action_filter
-        self.observation_space = spaces.Box(-np.inf, np.inf, (23 + len(MOODS),), np.float32)
+        self.observation_space = spaces.Box(-np.inf, np.inf, (23 + len(self.vocab),), np.float32)
         self.mood = self.moods[0]
 
     # ------------------------------------------------------------------ mood control
@@ -51,8 +54,8 @@ class DumeMoodEnv(DumeGazeEnv):
         self.w = replace(self.base_weights, **spec.weights)
 
     def mood_onehot(self) -> np.ndarray:
-        v = np.zeros(len(MOODS), np.float32)
-        v[MOODS.index(self.mood)] = 1.0
+        v = np.zeros(len(self.vocab), np.float32)
+        v[self.vocab.index(self.mood)] = 1.0
         return v
 
     def observe(self) -> np.ndarray:
@@ -77,7 +80,8 @@ class DumeMoodEnv(DumeGazeEnv):
             theta=np.radians(info["gaze_err_deg"]),
             eye_dist=float(np.linalg.norm(d.mocap_pos[0] - eye)),
             eye_height=float(eye[2]),
-            head_speed=float(np.abs(d.qvel[self.vadr][3:5]).sum()))
+            head_speed=float(np.abs(d.qvel[self.vadr][3:5]).sum()),
+            q=d.qpos[self.qadr])
         reward += sum(terms.values())
         info.update({f"s_{k}": v for k, v in terms.items()})
         info["mood"] = self.mood

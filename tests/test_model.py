@@ -20,7 +20,7 @@ def test_structure(model):
     assert {m.key(i).name for i in range(m.nkey)} >= {"sketch", "home", "sleep"}
 
 
-@pytest.mark.parametrize("key", ["sketch", "glance", "home", "sleep"])
+@pytest.mark.parametrize("key", ["sketch", "glance", "home", "sleep", "active", "asleep"])
 def test_pose_holds_without_collision(model, key):
     m, d = model
     mujoco.mj_resetDataKeyframe(m, d, m.key(key).id)

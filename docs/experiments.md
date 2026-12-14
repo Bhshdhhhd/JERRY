@@ -87,10 +87,33 @@ Tracking stays good: gaze error 5.3 deg (curious), 4.2 deg (sleepy), against 3.1
 **Lesson.** A style term and the energy cost must be balanced: too little energy cost and the style is
 bought with jitter; too much and the policy settles for the cheapest, neutral behaviour.
 
+### Run 4: the awake mood (the lamp's normal active state)
+
+The user designed two poses with the viewer sliders: **pose 1, active** (shoulder -0.475, elbow 1.4,
+head pitch 0.916 rad) and **pose 2, asleep** (shoulder -1.17, elbow 2.6, head pitch 0.627 rad). Run 4
+adds an `awake` mood: track the user while holding the shoulder and elbow near pose 1 (dense posture
+reward 0.6, energy weight 0.1). Trained awake + curious + sleepy together, 4M steps (~50 min).
+
+| Mood | Gaze err | Eye-target | Eye height | Re-acquire | Energy | Jerk | Shoulder/elbow off pose 1 |
+|---|---|---|---|---|---|---|---|
+| neutral (Layer 1) | 3.1 deg | 0.71 m | 0.31 m | 0.31 s | 2.70 J | 411 | - |
+| **awake** | 3.7 deg | 0.54 m | 0.37 m | **0.25 s** | **1.89 J** | **302** | **1.5 / 4.2 deg** |
+| curious | 4.3 deg | 0.47 m | 0.38 m | 0.36 s | 2.53 J | 303 | 35 / 35 deg |
+| sleepy | 5.1 deg | 0.61 m | 0.21 m | 0.43 s | 1.17 J | 53 | 54 / 84 deg |
+
+Awake holds the designed pose within a few degrees while tracking, re-finds the user fastest, and is
+smoother and cheaper than the Layer 1 policy. Curious and sleepy keep their styles (curious is calmer
+than in run 3: jerk 303 vs 509). No mood reverses direction more than 0.6 times a second on a still
+target. **Run 4 is the Layer 2 policy.**
+
+The sleep/wake behaviour (falling asleep into pose 2, waking up) is keyframed, not learned:
+`src/dume/behavior/sleep.py`, demo in `results/videos/sleep_wake_demo.mp4`.
+
 ### Next steps
-1. Three seeds of run 3's config to check the result is typical (`bash scripts/train_seeds.sh configs/layer2_moods.yaml`;
+1. Three seeds of run 4's config to check the result is typical (`bash scripts/train_seeds.sh configs/layer2_moods.yaml`;
    then `evaluate_moods.py` per run).
 2. Add excited and shy (already defined in `style.py`; add them to `moods:` in the config) and retrain.
+   The one-hot input has room for all five moods already.
    Expect the same balancing of style weights against energy.
 3. Curious re-acquires a jumped target more slowly (0.57 s) than neutral (0.31 s); the design said "quick".
    A small reward for fast re-acquisition in curious mood could fix it.

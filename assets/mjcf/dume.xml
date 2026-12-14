@@ -233,9 +233,9 @@
          the viewer's Control panel. run_lamp.py reads it and sets the face glow and the lamp light.
          Leave it out of the RL action space. -->
     <general name="lamp_brightness" joint="j5_head_pan" gainprm="0" biasprm="0 0 0" ctrlrange="0 1"/>
-    <!-- Layer 2 mood selector, 0 = curious, 1 = shy, 2 = excited, 3 = sleepy (rounded).
+    <!-- Layer 2 mood selector, 0 = curious, 1 = shy, 2 = excited, 3 = sleepy, 4 = awake (rounded).
          Also zero force: only a slider for scripts/view_live.py. Leave it out of the RL action space. -->
-    <general name="mood_select" joint="j5_head_pan" gainprm="0" biasprm="0 0 0" ctrlrange="0 3"/>
+    <general name="mood_select" joint="j5_head_pan" gainprm="0" biasprm="0 0 0" ctrlrange="0 4"/>
   </actuator>
 
   <sensor>
@@ -273,5 +273,9 @@
     <!-- Sleep: lower arm leaning back, upper arm folded down over it, head looking at the desk.
          About 13 cm tall, 17 mm clear of the desk. -->
     <key name="sleep" qpos="0 -1.2217 2.8798 0.6981 0" ctrl="0 -1.2217 2.8798 0.6981 0 1 0"/>
+    <!-- Designed by the user (14 Dec 2026) with the viewer sliders:
+         active = the normal awake pose; asleep = the rest pose the lamp falls asleep into (light off). -->
+    <key name="active" qpos="0.2 -0.475 1.4 0.916 0.11" ctrl="0.2 -0.475 1.4 0.916 0.11 1 4"/>
+    <key name="asleep" qpos="0.2 -1.17 2.6 0.627 0" ctrl="0.2 -1.17 2.6 0.627 0 0 4"/>
   </keyframe>
 </mujoco>

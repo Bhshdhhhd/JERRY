@@ -5,13 +5,13 @@
 run:
   name: layer2_moods
   seed: 0
-  total_timesteps: 3_000_000
+  total_timesteps: 4_000_000    # three moods
   n_envs: 10                 # M3 Pro: 11-12 cores; leave one or two free
   checkpoint_every: 250_000  # timesteps
 env:
   id: DumeMood-v0
   kwargs:
-    moods: [curious, sleepy]     # first pass; add excited and shy later
+    moods: [awake, curious, sleepy]   # awake = the normal active state (tracks near the designed pose 1)
     mood_overrides: {}           # e.g. {sleepy: {speed_scale: 0.3, style: {low_w: 0.6}}}
     frame_skip: 10           # 500 Hz physics -> 50 Hz policy
     episode_seconds: 10.0

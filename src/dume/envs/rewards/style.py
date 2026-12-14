@@ -12,6 +12,8 @@ showed that sharp-only rewards stall learning.
   sleepy   head drooped low, slow (35 % speed), heavy smoothing, tracks with a lag
   excited  lively head motion (bobbing, darting), no smoothness penalty
   shy      keeps its distance, head low, gazes 15-25 deg past you, more so when you are close
+  awake    the lamp's normal active state: tracks you while holding its arm near the designed
+           active pose (pose 1: shoulder -0.475 rad, elbow 1.4 rad); calm and efficient
 """
 from __future__ import annotations
 
@@ -19,7 +21,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-MOODS = ("curious", "shy", "excited", "sleepy")      # fixed order of the one-hot mood input
+MOODS = ("curious", "shy", "excited", "sleepy", "awake")   # fixed order of the one-hot mood input
+LEGACY_MOODS = MOODS[:4]          # vocabulary of policies trained before 'awake' was added (27 observations)
 
 
 @dataclass
@@ -46,6 +49,9 @@ MOOD_DEFAULTS = {
         style={"offset_far": np.radians(15), "offset_near": np.radians(25), "near_d": 0.35, "far_d": 0.65,
                "offset_sigma": 0.15, "offset_w": 1.0, "far_from": 0.40, "far_to": 0.80, "far_w": 0.4,
                "low_from": 0.45, "low_to": 0.15, "low_w": 0.2}),
+    "awake": MoodSpec(
+        weights={"energy": 0.1},
+        style={"pose_q2": -0.475, "pose_q3": 1.4, "pose_span": 1.0, "pose_w": 0.6}),
 }
 
 
@@ -55,9 +61,10 @@ def _ramp(x, x0, x1):
 
 
 def style_reward(mood: str, p: dict, *, theta: float, eye_dist: float, eye_height: float,
-                 head_speed: float) -> dict:
+                 head_speed: float, q=None) -> dict:
     """Style terms for one step. theta: gaze error (rad); eye_dist: eye-to-target distance (m);
-    eye_height: eye height above the desk (m); head_speed: |dq4| + |dq5| (rad/s)."""
+    eye_height: eye height above the desk (m); head_speed: |dq4| + |dq5| (rad/s);
+    q: the 5 joint angles (rad), needed by 'awake'."""
     t = {}
     if mood == "curious":
         t["near"] = p["near_w"] * (1.0 - min(abs(eye_dist - p["near"]) / 0.5, 1.0))
@@ -72,6 +79,9 @@ def style_reward(mood: str, p: dict, *, theta: float, eye_dist: float, eye_heigh
         t["glance_past"] = p["offset_w"] * float(np.exp(-((theta - offset) / p["offset_sigma"]) ** 2))
         t["distance"] = p["far_w"] * _ramp(eye_dist, p["far_from"], p["far_to"])
         t["low"] = p["low_w"] * _ramp(eye_height, p["low_from"], p["low_to"])
+    elif mood == "awake":
+        off = abs(q[1] - p["pose_q2"]) + abs(q[2] - p["pose_q3"])
+        t["pose"] = p["pose_w"] * (1.0 - min(off / p["pose_span"], 1.0))
     else:
         raise ValueError(f"unknown mood {mood!r}; expected one of {MOODS}")
     return t

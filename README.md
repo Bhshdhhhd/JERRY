@@ -12,8 +12,8 @@ Each layer builds on the one before it.
 | Layer | What it adds | Status |
 |---|---|---|
 | **1. Gaze tracking** | A policy keeps the head's gaze on a moving target, smoothly and with little energy | **Done** (run 3) |
-| **2. Personalities** | A mood input (curious, shy, excited, sleepy) and a style reward per mood; one network, many styles | **First pass done** (curious + sleepy) |
-| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer on top of the learned controller | Planned |
+| **2. Personalities** | A mood input (awake, curious, shy, excited, sleepy) and a style reward per mood; one network, many styles | **Done** for awake, curious, sleepy (run 4) |
+| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer on top of the learned controller | **Started**: sleep/wake behaviour (keys, idle, wake on movement) |
 | 4. Still a lamp | Keep a book on the desk lit while glancing at the user: usefulness against expressiveness | Planned |
 
 ## The robot
@@ -61,22 +61,36 @@ Full table: [results/layer1_eval.md](results/layer1_eval.md). What each run chan
 
 | | |
 |---|---|
-| Environment | `DumeMood-v0` (`src/dume/envs/mood_env.py`): Layer 1 task + a one-hot mood input (27 observations) |
+| Environment | `DumeMood-v0` (`src/dume/envs/mood_env.py`): Layer 1 task + a one-hot mood input (28 observations) |
 | Moods | Defined in `src/dume/envs/rewards/style.py`: each sets a speed scale, action smoothing, Layer 1 weight changes and a style reward |
-| Trained | curious and sleepy (`configs/layer2_moods.yaml`); excited and shy are defined, not yet trained |
+| Trained | **awake** (the normal active state, holding the user-designed pose 1), curious, sleepy (`configs/layer2_moods.yaml`); excited and shy are defined, not yet trained |
 
-### Current result (run 3, 3M steps)
+### Current result (run 4, 4M steps)
 
-| | Neutral (Layer 1) | Curious | Sleepy |
-|---|---|---|---|
-| Eye-to-target distance | 0.71 m | **0.46 m** (leans in) | 0.60 m |
-| Eye height | 0.31 m | **0.40 m** (head up) | **0.23 m** (droops) |
-| Energy per episode | 2.7 J | 2.8 J | **1.05 J** |
-| Gaze error | 3.1 deg | 5.3 deg | 4.2 deg |
+| | Neutral (Layer 1) | Awake | Curious | Sleepy |
+|---|---|---|---|---|
+| Gaze error | 3.1 deg | 3.7 deg | 4.3 deg | 5.1 deg |
+| Eye-to-target distance | 0.71 m | 0.54 m | **0.47 m** (leans in) | 0.61 m |
+| Eye height | 0.31 m | 0.37 m | 0.38 m | **0.21 m** (droops) |
+| Re-acquire after a jump | 0.31 s | **0.25 s** | 0.36 s | 0.43 s (lags) |
+| Energy per episode | 2.7 J | 1.9 J | 2.5 J | **1.2 J** |
 
-One network does the same tracking task in visibly different styles. Full table:
-[results/layer2_eval.md](results/layer2_eval.md); runs: [docs/experiments.md](docs/experiments.md);
+Full table: [results/layer2_eval.md](results/layer2_eval.md); runs: [docs/experiments.md](docs/experiments.md);
 video: `results/videos/layer2_moods.mp4`.
+
+## Sleep and wake
+
+Keyframed behaviour on top of the learned controller (`src/dume/behavior/sleep.py`, `src/dume/runtime/live.py`):
+
+| State | What happens | Light |
+|---|---|---|
+| Awake | The policy tracks you, near the designed active pose | Full |
+| Falling asleep (3 s) | F8, or 10 s with no movement: head droops, nods twice, arm folds, settles into the rest pose | Fades to dim |
+| Asleep | Holds the rest pose; no tracking | Off |
+| Waking up (5 s) | F9 when asleep (or you move, after an automatic sleep): head lifts, looks left and right, arm rises | Fades up |
+| Waking up fast (0.7 s) | F9 while still dozing off | Back to full |
+
+Demo of every transition: `results/videos/sleep_wake_demo.mp4`.
 
 ## Setup
 
@@ -109,7 +123,8 @@ python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer
 python scripts/record_moods.py --run runs/<layer2 run>
 
 # Interactive viewer with live sensor feeds (macOS: use mjpython)
-mjpython scripts/view_live.py --policy runs/<layer2 run>      # switch mood with the mood_select slider
+mjpython scripts/view_live.py --policy runs/<layer2 run>      # mood_select slider; F8 sleep, F9 wake
+python scripts/record_sleep_demo.py --run runs/<layer2 run>   # video of every sleep/wake transition
 mjpython scripts/view_live.py --policy runs/<run folder>    # the trained policy drives the lamp
 mjpython scripts/view_live.py                               # drive the lamp yourself
 
@@ -127,10 +142,12 @@ src/dume/
   envs/             gaze_env (L1), mood_env (L2); lamp_task_env (L4), planned
   envs/rewards/     gaze (L1), style (L2); illumination (L4), planned
   controllers/      scripted baseline
-  perception/, behavior/, runtime/   Layer 3, planned
+  behavior/         sleep.py: sleep/wake state machine and keyframed animations (Layer 3)
+  runtime/          live.py: runs behaviour + policy together (viewer, demos)
+  perception/       Layer 3 webcam perception, planned
   utils/            configs, policy loading, metrics
 scripts/            train, train_seeds.sh, summarize_seeds, evaluate, evaluate_moods, record_video,
-                    record_moods, view_live, sensor_dashboard
+                    record_moods, record_sleep_demo, view_live, sensor_dashboard
 tests/              pytest suite
 runs/               training output (not in git)
 results/            curated metrics, plots, videos

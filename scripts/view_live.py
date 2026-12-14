@@ -11,6 +11,8 @@ along the bottom of the 3D view update live, with telemetry in the top-right cor
   Load a pose         left panel > Simulation > Key, pick a pose, press Load key
   Tracking            start with --track, or press Enter in the viewer to toggle it
                       (head pan + pitch follow the target)
+  Sleep / wake        F8 falls asleep (3 s), F9 wakes up (slow 5 s if asleep, fast if still dozing off);
+                      it also dozes off after 10 s with no movement, and then wakes when you move
 
 Run (macOS needs mjpython for this kind of viewer):
     mjpython scripts/view_live.py              # still target, tracking off: you drive the lamp
@@ -37,7 +39,8 @@ import mujoco.viewer
 from dume.sim.sensors import (Lamp, detect, panel_lidar, target_path, label,
                               DEPTH_NEAR, DEPTH_FAR, TW, TH, WHITE, GREEN)
 
-KEY_ENTER = 257          # GLFW key code; [ ] and - = are already used by the viewer
+KEY_ENTER = 257          # GLFW key codes; [ ] and - = are already used by the viewer
+KEY_F8, KEY_F9 = 297, 298
 FEED_HZ = 20             # how often the sensor panels refresh
 
 
@@ -76,62 +79,73 @@ def main():
     ap.add_argument("--policy", metavar="RUN_DIR", help="drive the lamp with a trained policy (runs/...)")
     args = ap.parse_args()
 
-    policy = env = None
+    from pathlib import Path
+    from dume.behavior.sleep import State
+    from dume.envs.gaze_env import DumeGazeEnv
+    from dume.envs.mood_env import DumeMoodEnv
+    from dume.envs.rewards.style import MOODS
+    from dume.runtime.live import LampRuntime
+    from dume.utils.config import load_config
+    from dume.utils.policy import TrainedPolicy
+
+    policy = None
     if args.policy:
-        from pathlib import Path
-        from dume.envs.gaze_env import DumeGazeEnv
-        from dume.envs.mood_env import DumeMoodEnv
-        from dume.utils.config import load_config
-        from dume.utils.policy import TrainedPolicy
         run_cfg = load_config(Path(args.policy) / "config.yaml")["env"]
         env_cls = DumeMoodEnv if run_cfg["id"] == "DumeMood-v0" else DumeGazeEnv
         env = env_cls(**run_cfg.get("kwargs", {}))
-        env.reset(seed=0, options={"target_mode": "still"})
         policy = TrainedPolicy(args.policy)
-        lamp = Lamp(env.m, env.d)
         args.track = False          # the policy does the tracking, not the pixel controller
         print(f"Policy: {policy.model_path}")
     else:
-        lamp = Lamp()
+        env = DumeGazeEnv()
+    env.reset(seed=0, options={"target_mode": "still"})
+    key = env.m.key("active")                       # start in the designed active pose
+    env.d.qpos[:] = key.qpos
+    env.d.ctrl[env.act] = key.qpos[env.qadr]
+    mujoco.mj_forward(env.m, env.d)
+    lamp = Lamp(env.m, env.d)
     m, d = lamp.m, lamp.d
+    runtime = LampRuntime(env, policy)
+    runtime.reset(d.time)
     mood_id = m.actuator("mood_select").id
-    if env is not None and hasattr(env, "set_mood"):
-        from dume.envs.rewards.style import MOODS
+    has_moods = hasattr(env, "set_mood")
+    if has_moods:
         d.ctrl[mood_id] = MOODS.index(env.mood)
-        print(f"Moods in this policy: {', '.join(env.moods)}. Use the mood_select slider: "
-              "0 curious, 1 shy, 2 excited, 3 sleepy.")
+        print(f"Moods in this policy: {', '.join(env.moods)}. mood_select slider: "
+              "0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.")
+    print("F8: fall asleep   F9: wake up   (it also dozes off after 10 s with no movement)")
     state = {"track": args.track}
 
     def on_key(key):
         if key == KEY_ENTER:
             state["track"] = not state["track"]
+        elif key == KEY_F8:
+            runtime.press("sleep")
+        elif key == KEY_F9:
+            runtime.press("wake")
 
     with mujoco.viewer.launch_passive(m, d, key_callback=on_key) as viewer:
         with viewer.lock():                           # start framed on the lamp and the target
             viewer.cam.lookat[:] = [0.25, 0.0, 0.25]
             viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 1.1, 140, -15
         next_feed = 0.0
-        steps_per_sync = env.frame_skip if env else max(1, round((1 / 60) / m.opt.timestep))
+        steps_per_sync = env.frame_skip                # one control step (20 ms) per viewer update
         while viewer.is_running():
             t0 = time.time()
             with viewer.lock():                     # ~50-60 viewer updates per second,
-                if policy is not None:                # one policy action per sync (50 Hz)
-                    old = d.mocap_pos[0].copy()
-                    if args.moving:
-                        d.mocap_pos[0] = target_path(d.time)
-                    env._target_vel = (d.mocap_pos[0] - old) / env.dt
-                    if hasattr(env, "set_mood"):          # Layer 2: the mood_select slider picks the mood
-                        wanted = MOODS[int(round(float(np.clip(d.ctrl[mood_id], 0, 3))))]
-                        state["mood"] = wanted if wanted in env.moods else f"{wanted} (not trained)"
-                        if wanted in env.moods and wanted != env.mood:
-                            env.set_mood(wanted)
-                    action, _ = policy.predict(env.observe())
-                    env.prev_action = env.apply_action(action)
-                for _ in range(steps_per_sync):       # 8 physics steps (2 ms each) between them
-                    if args.moving:
-                        d.mocap_pos[0] = target_path(d.time)
+                old = d.mocap_pos[0].copy()
+                if args.moving:
+                    d.mocap_pos[0] = target_path(d.time)
+                env._target_vel = (d.mocap_pos[0] - old) / env.dt
+                if has_moods:                         # Layer 2: the mood_select slider picks the mood
+                    wanted = MOODS[int(round(float(np.clip(d.ctrl[mood_id], 0, len(MOODS) - 1))))]
+                    state["mood"] = wanted if wanted in env.moods else f"{wanted} (not trained)"
+                    if wanted in env.moods and wanted != env.mood:
+                        env.set_mood(wanted)
+                cmd = runtime.control(d.time)         # sleep/wake behaviour, then the policy if awake
+                state["behaviour"] = cmd.state.value
+                for _ in range(steps_per_sync):
                     mujoco.mj_step(m, d)
-                lamp.apply_brightness()
             viewer.sync()
 
             if time.time() >= next_feed:
@@ -153,7 +167,7 @@ def main():
                 panels, hit, sensed = render_feeds(lamp, state)
 
                 # Steer the head toward the detected target.
-                if hit and state["track"]:
+                if hit and state["track"] and runtime.ctl.state == State.AWAKE:
                     ex, ey = (hit[0] - TW / 2) / (TW / 2), (hit[1] - TH / 2) / (TH / 2)
                     with viewer.lock():
                         d.ctrl[lamp.pan] = np.clip(d.ctrl[lamp.pan] - 0.2 * ex, lamp.lo[lamp.pan], lamp.hi[lamp.pan])
@@ -172,10 +186,11 @@ def main():
 
                 names = ["J1 base yaw", "J2 shoulder", "J3 elbow", "J4 head pitch", "J5 head pan"]
                 left = "\n".join(names + ["", "gaze error", "target (true)", "target (sensed)",
-                                          "brightness", "tracking"] + (["mood"] if "mood" in state else []))
+                                          "brightness", "tracking", "state"] + (["mood"] if "mood" in state else []))
                 right = "\n".join([f"{a:6.1f} deg {t:6.3f} Nm" for a, t in zip(q, tau)] +
                                   ["", f"{gaze_err:.1f} deg", f"{surface:.2f} m", f"{sensed:.2f} m",
-                                   f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)"]
+                                   f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)",
+                                   f"{state.get('behaviour', 'awake')}  (F8 sleep, F9 wake)"]
                                   + ([state["mood"]] if "mood" in state else []))
                 viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_100, mujoco.mjtGridPos.mjGRID_TOPRIGHT,
                                   left, right))
