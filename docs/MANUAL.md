@@ -11,8 +11,8 @@ The project is built in four layers, each added on top of the one before:
 | Layer | Goal | Status |
 | --- | --- | --- |
 | 1. Gaze tracking | One policy keeps the head's gaze on a moving target, smoothly and with little energy | Done: run 3 is the policy |
-| 2. Personalities | A mood input (curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | First pass done: curious + sleepy (run 3) |
-| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer over the learned controller | Planned |
+| 2. Personalities | A mood input (curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | Done: awake, curious, sleepy (run 4) |
+| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer over the learned controller | Started: sleep/wake behaviour (F8/F9, idle, wake on movement) |
 | 4. Still a lamp | Keep a book on the desk lit while glancing at the user: usefulness against expressiveness | Planned |
 
 Tools: Python 3.11, MuJoCo 4.1, Gymnasium, Stable-Baselines3 (PPO), PyTorch, OpenCV, TensorBoard, pytest, git.
@@ -282,12 +282,13 @@ Each seed takes about 10–15 minutes on the M3 Pro. To summarise runs you evalu
 
 | Task | Command |
 | --- | --- |
-| Train the mood policy | `python scripts/train.py --config configs/layer2_moods.yaml` (\~20–40 min on the M3 Pro) |
+| Train the mood policy | `python scripts/train.py --config configs/layer2_moods.yaml` (\~25–45 min on the M3 Pro) |
 | Evaluate per mood, vs the Layer 1 policy | `python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer1 run>` → `results/layer2_eval.md` |
 | Video of every mood on the same target | `python scripts/record_moods.py --run runs/<layer2 run>` → `results/videos/layer2_moods.mp4` |
-| Live, switching moods | `mjpython scripts/view_live.py --policy runs/<layer2 run>`, then move the `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy) |
+| Video of every sleep/wake transition | `python scripts/record_sleep_demo.py --run runs/<layer2 run>` → `results/videos/sleep_wake_demo.mp4` |
+| Live: moods, sleep and wake | `mjpython scripts/view_live.py --policy runs/<layer2 run>`; `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake); F8 sleep, F9 wake |
 
-The current Layer 2 policy is `runs/layer2_run3_20261213-0219_s0`.
+The current Layer 2 policy is `runs/layer2_run4_20261214-0950_s0`.
 
 ### Watching training in TensorBoard
 
@@ -537,7 +538,7 @@ The venvs are in `~/Projects/robotics/venvs/` (seen in an earlier error message)
 
 ## 12. Layer 2: personalities
 
-One network tracks the user in visibly different styles, chosen by a mood input. The first pass trains two moods, curious and sleepy; excited and shy are defined but not yet trained.
+One network tracks the user in visibly different styles, chosen by a mood input. The current policy (run 4) has three moods: awake (the lamp's normal active state), curious and sleepy. Excited and shy are defined but not yet trained.
 
 ### How it works
 
@@ -556,22 +557,26 @@ All four moods are defined in `src/dume/envs/rewards/style.py` (`MOOD_DEFAULTS`)
 
 | Mood | Looks like | Made by |
 | --- | --- | --- |
-| Curious | Leans toward you, head high | Reward for the eye \~30 cm from you (weight 1.0) and for head height (0.6); energy weight 0.2 |
+| Awake | The normal active state: tracks you while holding the designed pose 1 | Reward for shoulder and elbow near pose 1 (0.6); energy weight 0.1 |
+| Curious | Leans toward you, head high | Reward for the eye \~30 cm from you (1.0) and for head height (0.6); energy weight 0.2 |
 | Sleepy | Droops low, slow, follows with a lag | Reward for a low head (0.5); 35 % motor speed; smoothing 0.6; tracking weights halved |
 | Excited (not trained yet) | Lively, bobbing head | Reward for head speed up to 3 rad/s; no smoothness penalty |
 | Shy (not trained yet) | Keeps its distance, head low, glances 15–25° past you | Reward for gazing just past you, more when close; for distance; for a low head |
 
-### Result (run 3, 3M steps)
+The mood input is 5 numbers (curious, shy, excited, sleepy, awake), 28 observations in total. Policies trained before awake existed (run 3) used 4; their configs record this as `mood_vocab`, so they still load.
 
-|  | Neutral (Layer 1) | Curious | Sleepy |
-| --- | --- | --- | --- |
-| Eye-to-target distance | 0.71 m | **0.46 m** (leans in) | 0.60 m |
-| Eye height | 0.31 m | **0.40 m** (head up) | **0.23 m** (droops) |
-| Head speed | 0.36 rad/s | 0.57 rad/s | 0.37 rad/s |
-| Energy per episode | 2.7 J | 2.8 J | **1.05 J** |
-| Gaze error | 3.1° | 5.3° | 4.2° |
+### Result (run 4, 4M steps)
 
-It took three runs. Run 1's curious wobbled at about 1.5 Hz (energy too cheap); run 2 fixed that with a higher energy weight but lost the personality; run 3 doubled curious's style weights and got both. The lesson: a style reward and the energy cost must be balanced. Details: `docs/experiments.md`.
+|  | Neutral (Layer 1) | Awake | Curious | Sleepy |
+| --- | --- | --- | --- | --- |
+| Gaze error | 3.1° | 3.7° | 4.3° | 5.1° |
+| Eye-to-target distance | 0.71 m | 0.54 m | **0.47 m** (leans in) | 0.61 m |
+| Eye height | 0.31 m | 0.37 m | 0.38 m | **0.21 m** (droops) |
+| Re-acquire after a jump | 0.31 s | **0.25 s** | 0.36 s | 0.43 s (lags) |
+| Energy per episode | 2.7 J | 1.9 J | 2.5 J | **1.2 J** |
+| Shoulder / elbow off pose 1 | — | **1.5° / 4.2°** | 35° / 35° | 54° / 84° |
+
+Awake holds the designed pose within a few degrees while it tracks, re-finds the user fastest, and is smoother and cheaper than the Layer 1 policy. Getting curious right took three runs: run 1 wobbled at about 1.5 Hz (energy too cheap), run 2 fixed that but lost the personality, run 3 doubled curious's style weights and got both. Run 4 added awake. The lesson: a style reward and the energy cost must be balanced. Details: `docs/experiments.md`.
 
 ### Adding excited and shy
 
@@ -579,15 +584,49 @@ It took three runs. Run 1's curious wobbled at about 1.5 Hz (energy too cheap); 
 2. Train, then run `evaluate_moods.py`.
 3. If a mood jitters, raise its energy weight; if it looks neutral, raise its style weights. Change one thing per run.
 
-## 13. Status and next steps
+## 13. Sleep and wake
 
-Layers 1 and 2 are delivered. The Layer 1 policy (run 3) out-tracks the scripted baseline but is less smooth. The Layer 2 policy (run 3) shows two distinct, smooth personalities, curious and sleepy. The repo has 7 commits and 28 passing tests.
+The lamp falls asleep into a rest pose and wakes up again with lifelike keyframed animations that run on top of the learned controller. The two poses were designed with the viewer sliders: **pose 1, active** (the awake mood holds it) and **pose 2, asleep** (the rest pose). Both are saved keyframes in the model, `active` and `asleep`.
 
-- [ ] Unpack the repo on the Mac and confirm `pytest` passes (28 tests).
-- [ ] Watch both policies live: `mjpython scripts/view_live.py --policy runs/layer2_run3_20261213-0219_s0` and move the `mood_select` slider.
-- [ ] Three seeds of each layer's config (`bash scripts/train_seeds.sh` for Layer 1; train `configs/layer2_moods.yaml` with `--seed 1` and `--seed 2` and run `evaluate_moods.py` for Layer 2). Use the mean ± std in the application.
+### States
+
+| State | What happens | Light |
+| --- | --- | --- |
+| Awake | The policy tracks you, near pose 1 | Full |
+| Falling asleep (3 s) | Head droops → nods twice, each smaller → arm folds down → settles into pose 2 | Fades to dim |
+| Asleep | Holds pose 2; does not track you | Off |
+| Waking up (5 s) | Head lifts → looks left, then right, as if checking where it is → arm rises to pose 1 → resumes tracking | Fades up |
+| Waking up fast (0.7 s) | Straight back to pose 1 | Back to full |
+
+### Triggers
+
+| Trigger | Effect |
+| --- | --- |
+| F8 | Falls asleep (from awake or while waking) |
+| F9 while falling asleep | Fast wake-up |
+| F9 while asleep | Slow wake-up |
+| 10 s with no activity | Falls asleep by itself. Activity = the ball moved more than 2 cm, a key was pressed, or (in manual mode) a joint slider moved |
+| You move, after it fell asleep by itself | Wakes up: fast if still dozing off, slow if asleep. After F8, only F9 wakes it |
+
+The base keeps its heading, so the lamp falls asleep facing where it was looking. All motion uses smootherstep easing, which starts and stops each move with zero speed and acceleration, so nothing jerks.
+
+### Where it lives
+
+- `src/dume/behavior/sleep.py`: the poses, the animations and the `SleepController` state machine. Change timings or keyframes there.
+- `src/dume/runtime/live.py`: `LampRuntime` runs the behaviour and the policy together, used by the viewer and the demo video.
+- `tests/test_sleep.py`: timing, every transition, and a physics test that the animations reach the poses without collisions.
+
+The animations are keyframed, not learned. A fixed, designed motion is what keyframes are for, and these keyframes can later serve as motion references for learned style (the motion-prior idea from Coros's work).
+
+## 14. Status and next steps
+
+Layers 1 and 2 are delivered, and Layer 3 has started with the sleep/wake behaviour. The Layer 2 policy (run 4) has three moods; awake holds the designed active pose while tracking, and is smoother and more efficient than the Layer 1 policy. The repo has 9 commits and 41 passing tests.
+
+- [ ] Unpack the repo on the Mac and confirm `pytest` passes (41 tests).
+- [ ] Try it live: `mjpython scripts/view_live.py --policy runs/layer2_run4_20261214-0950_s0`; press F8 and F9, and leave the ball still for 10 s.
+- [ ] Three seeds of each layer's config for the application (mean ± std).
 - [ ] Layer 2: add excited and shy, balancing style weights against energy.
-- [ ] Final videos for the application: `record_video.py` (Layer 1) and `record_moods.py` (Layer 2).
-- [ ] Layers 3 and 4: proposed as summer research in the ETH SSRF application.
+- [ ] Layer 3: webcam perception (MediaPipe) and the mood rules; plug the sleep/wake triggers into real user activity.
+- [ ] Layer 4: proposed as summer research in the ETH SSRF application.
 
 Related documents in the repo: `docs/design.md` (robot design), `docs/experiments.md` (experiment log), `README.md` (summary).
