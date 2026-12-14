@@ -286,7 +286,9 @@ Each seed takes about 10–15 minutes on the M3 Pro. To summarise runs you evalu
 | Evaluate per mood, vs the Layer 1 policy | `python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer1 run>` → `results/layer2_eval.md` |
 | Video of every mood on the same target | `python scripts/record_moods.py --run runs/<layer2 run>` → `results/videos/layer2_moods.mp4` |
 | Video of every sleep/wake transition | `python scripts/record_sleep_demo.py --run runs/<layer2 run>` → `results/videos/sleep_wake_demo.mp4` |
-| Live: moods, sleep and wake | `mjpython scripts/view_live.py --policy runs/<layer2 run>`; `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake); F8 sleep, F9 wake |
+| Live: moods, sleep and wake | `mjpython scripts/view_live.py --policy runs/<layer2 run>`; `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake); F8 sleep, F9 wake, F10 scan |
+| Live: Layer 1 awake + Layer 2 moods | `mjpython scripts/view_live.py --policy runs/layer1_run3_20261212-0139_s0 --moods-from runs/layer2_run4_20261214-0950_s0` |
+| Scan + workspace map (headless) | `python scripts/run_scan.py [--video results/videos/scan_demo.mp4] [--check-pose J1 J2 J3 J4 J5]` |
 
 The current Layer 2 policy is `runs/layer2_run4_20261214-0950_s0`.
 
@@ -593,7 +595,7 @@ The lamp falls asleep into a rest pose and wakes up again with lifelike keyframe
 | State | What happens | Light |
 | --- | --- | --- |
 | Awake | The policy tracks you, near pose 1 | Full |
-| Falling asleep (3 s) | Head droops → nods twice, each smaller → arm folds down → settles into pose 2 | Fades to dim |
+| Falling asleep (~9.7 s) | Head droops and nods back up 3 times, each weaker → head gives up → upper arm comes down → lower arm comes to rest in pose 2 | Fades to dim |
 | Asleep | Holds pose 2; does not track you | Off |
 | Waking up (5 s) | Head lifts → looks left, then right, as if checking where it is → arm rises to pose 1 → resumes tracking | Fades up |
 | Waking up fast (0.7 s) | Straight back to pose 1 | Back to full |
@@ -603,9 +605,10 @@ The lamp falls asleep into a rest pose and wakes up again with lifelike keyframe
 | Trigger | Effect |
 | --- | --- |
 | F8 | Falls asleep (from awake or while waking) |
-| F9 while falling asleep | Fast wake-up |
-| F9 while asleep | Slow wake-up |
-| 10 s with no activity | Falls asleep by itself. Activity = the ball moved more than 2 cm, a key was pressed, or (in manual mode) a joint slider moved |
+| F9, or moving any Control slider (joint, brightness, mood), while falling asleep | Fast wake-up |
+| F9, or moving any Control slider, while asleep | Slow wake-up |
+| F10 while awake | Scan: rises, turns a slow full circle, builds a workspace map in `results/scans/` (F9 stops it) |
+| 30 s with no activity | Falls asleep by itself. Activity = the ball moved more than 2 cm, a key was pressed, any Control slider moved, or the viewer camera moved |
 | You move, after it fell asleep by itself | Wakes up: fast if still dozing off, slow if asleep. After F8, only F9 wakes it |
 
 The base keeps its heading, so the lamp falls asleep facing where it was looking. All motion uses smootherstep easing, which starts and stops each move with zero speed and acceleration, so nothing jerks.
@@ -623,7 +626,7 @@ The animations are keyframed, not learned. A fixed, designed motion is what keyf
 Layers 1 and 2 are delivered, and Layer 3 has started with the sleep/wake behaviour. The Layer 2 policy (run 4) has three moods; awake holds the designed active pose while tracking, and is smoother and more efficient than the Layer 1 policy. The repo has 9 commits and 41 passing tests.
 
 - [ ] Unpack the repo on the Mac and confirm `pytest` passes (41 tests).
-- [ ] Try it live: `mjpython scripts/view_live.py --policy runs/layer2_run4_20261214-0950_s0`; press F8 and F9, and leave the ball still for 10 s.
+- [ ] Try it live: `mjpython scripts/view_live.py --policy runs/layer2_run4_20261214-0950_s0`; press F8 and F9, and leave everything still for 30 s.
 - [ ] Three seeds of each layer's config for the application (mean ± std).
 - [ ] Layer 2: add excited and shy, balancing style weights against energy.
 - [ ] Layer 3: webcam perception (MediaPipe) and the mood rules; plug the sleep/wake triggers into real user activity.

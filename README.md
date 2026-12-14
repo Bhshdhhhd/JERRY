@@ -85,10 +85,11 @@ Keyframed behaviour on top of the learned controller (`src/dume/behavior/sleep.p
 | State | What happens | Light |
 |---|---|---|
 | Awake | The policy tracks you, near the designed active pose | Full |
-| Falling asleep (3 s) | F8, or 10 s with no movement: head droops, nods twice, arm folds, settles into the rest pose | Fades to dim |
+| Falling asleep (~9.7 s) | F8, or 30 s with no activity: head droops and nods 3–4 times, gives up, upper arm comes down, then lower arm comes to rest | Fades to dim |
 | Asleep | Holds the rest pose; no tracking | Off |
-| Waking up (5 s) | F9 when asleep (or you move, after an automatic sleep): head lifts, looks left and right, arm rises | Fades up |
-| Waking up fast (0.7 s) | F9 while still dozing off | Back to full |
+| Waking up (5 s) | F9 or touching any Control slider when asleep (or you move the ball, after an automatic sleep): head lifts, looks left and right, arm rises | Fades up |
+| Waking up fast (0.7 s) | F9, or touching any Control slider, while still dozing off | Back to full |
+| Scan (~39 s) | F10: rises, turns a slow full circle with the depth camera, builds a 3D workspace map (`results/scans/`) | Full |
 
 Demo of every transition: `results/videos/sleep_wake_demo.mp4`.
 
@@ -123,7 +124,10 @@ python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer
 python scripts/record_moods.py --run runs/<layer2 run>
 
 # Interactive viewer with live sensor feeds (macOS: use mjpython)
-mjpython scripts/view_live.py --policy runs/<layer2 run>      # mood_select slider; F8 sleep, F9 wake
+mjpython scripts/view_live.py --policy runs/<layer2 run>      # mood_select slider; F8 sleep, F9 wake, F10 scan
+mjpython scripts/view_live.py --scene desk --policy runs/layer1_run3_20261212-0139_s0 \
+    --moods-from runs/layer2_run4_20261214-0950_s0           # Layer 1 'awake' + curious/sleepy from Layer 2
+python scripts/run_scan.py --video results/videos/scan_demo.mp4   # headless scan + workspace map
 python scripts/record_sleep_demo.py --run runs/<layer2 run>   # video of every sleep/wake transition
 mjpython scripts/view_live.py --policy runs/<run folder>    # the trained policy drives the lamp
 mjpython scripts/view_live.py                               # drive the lamp yourself

@@ -39,9 +39,9 @@ class DumeGazeEnv(gym.Env):
     def __init__(self, frame_skip: int = 10, episode_seconds: float = 10.0,
                  reward: dict | None = None, target: dict | None = None,
                  init_noise_deg: dict | None = None, speed_scale: float = 1.0, penalty_scale: float = 1.0,
-                 action_filter: float = 0.0,
+                 action_filter: float = 0.0, xml_path: str | None = None,
                  render_mode: str | None = None, render_size=(480, 640), camera: str = "three_quarter"):
-        self.m, self.d = load_model()
+        self.m, self.d = load_model(xml_path)   # xml_path: another scene, e.g. assets/mjcf/scene_desk.xml
         self.frame_skip = frame_skip
         self.dt = self.m.opt.timestep * frame_skip
         self.max_steps = int(round(episode_seconds / self.dt))

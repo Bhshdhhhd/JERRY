@@ -1,11 +1,20 @@
-"""LampRuntime: runs the lamp live, with the sleep/wake behaviour on top of the learned controller.
+"""LampRuntime: runs the lamp live, with the sleep/wake behaviour on top of the learned controller(s).
 
 Call control(t) once per control step (50 Hz), after placing the target (the user's head) and
-before stepping the physics. While AWAKE the policy drives the joints (in 'awake' mood if the policy
-has it); in every other state the sleep/wake animation drives them. The lamp brightness follows the
+before stepping the physics. While AWAKE a policy drives the joints, picked by the current mood;
+in every other state the sleep/wake/scan animation drives them. The lamp brightness follows the
 behaviour (dim while falling asleep, off when asleep, back up when waking).
 
-Used by scripts/view_live.py (interactive) and scripts/record_sleep_demo.py (video).
+Moods from several policies. The main policy covers its own moods (a Layer 1 gaze policy has no
+moods and counts as "awake"). add_mood_policy() adds the moods of another run that the main policy
+does not have, e.g. Layer 1 run 3 for "awake" plus curious and sleepy from Layer 2 run 4. All
+policies drive the same simulation; only the active one is queried.
+
+Touching a control (a joint slider, the brightness slider, or the mood) counts as activity, and wakes
+the lamp if it is falling asleep or asleep.
+
+Used by scripts/view_live.py (interactive), scripts/record_sleep_demo.py (video) and
+scripts/run_scan.py (scan + workspace map).
 """
 from __future__ import annotations
 
@@ -20,35 +29,74 @@ class LampRuntime:
         self.env, self.policy = env, policy
         self.ctl = controller or SleepController()
         self.brightness = Brightness(env.m)
-        self._last_user_ctrl = None
-        if policy is not None and hasattr(env, "set_mood") and "awake" in env.moods:
-            env.set_mood("awake")
+        self._written = None              # control values this runtime wrote last step
+        self.routes = {}                  # mood -> (env, policy)
+        if policy is not None:
+            for mood in (env.moods if hasattr(env, "set_mood") else ("awake",)):
+                self.routes[mood] = (env, policy)
+        self.mood = "awake" if "awake" in self.routes or policy is None else next(iter(self.routes))
+        self.set_mood(self.mood)
 
+    # ------------------------------------------------------------------ moods
+    def add_mood_policy(self, env2, policy2) -> list[str]:
+        """Add the moods of another policy (its env must be built for the same model) that the main
+        policy lacks. env2 is attached to the main simulation. Returns the moods added."""
+        env2.m, env2.d = self.env.m, self.env.d
+        added = [mood for mood in env2.moods if mood not in self.routes]
+        for mood in added:
+            self.routes[mood] = (env2, policy2)
+        return added
+
+    @property
+    def moods(self) -> list[str]:
+        return list(self.routes)
+
+    def set_mood(self, mood: str) -> None:
+        if self.routes and mood not in self.routes:
+            raise ValueError(f"no policy for mood {mood!r}; available: {self.moods}")
+        env, _ = self.routes.get(mood, (self.env, None))
+        if hasattr(env, "set_mood") and mood in getattr(env, "moods", ()):
+            env.set_mood(mood)
+        if mood != self.mood:
+            env.prev_action = np.zeros_like(env.prev_action)
+        self.mood = mood
+
+    # ------------------------------------------------------------------ inputs
     def reset(self, t: float = 0.0) -> None:
         self.ctl.reset(t, self.env.d.mocap_pos[0])
-        self._last_user_ctrl = None
+        self._written = None
 
     def press(self, key: str) -> None:
         self.ctl.press(key)
 
+    def _controls(self):
+        e = self.env
+        return np.append(e.d.ctrl[e.act], e.d.ctrl[e.bright])
+
     def control(self, t: float) -> Command:
         e, d = self.env, self.env.d
+        # Did the user move a slider since our last write? That is activity, and it wakes the lamp.
+        u = self._controls()
+        if self._written is not None and np.abs(u - self._written).max() > 1e-3:
+            self.ctl.note_activity(t, wake=True)
         q = d.qpos[e.qadr].copy()
-        if self.policy is None and self.ctl.state == State.AWAKE:
-            # manual mode: moving a joint slider counts as activity
-            u = d.ctrl[e.act].copy()
-            if self._last_user_ctrl is not None and np.abs(u - self._last_user_ctrl).max() > 1e-3:
-                self.ctl.note_activity(t)
-            self._last_user_ctrl = u
         cmd = self.ctl.update(t, q, d.mocap_pos[0])
+        if self.ctl.scan_finished:
+            # J1 is continuous: after the full turn, wrap it back to (-pi, pi] (same physical pose)
+            turns = np.round(d.qpos[e.qadr[0]] / (2 * np.pi))
+            d.qpos[e.qadr[0]] -= 2 * np.pi * turns
+            cmd.q[0] -= 2 * np.pi * turns
         if cmd.policy:
-            if self.policy is not None:
-                action, _ = self.policy.predict(e.observe())
-                e.prev_action = e.apply_action(action)
+            env, policy = self.routes.get(self.mood, (e, None))
+            if policy is not None:
+                env._target_vel = e._target_vel
+                action, _ = policy.predict(env.observe())
+                env.prev_action = env.apply_action(action)
         else:
             d.ctrl[e.act] = cmd.q
-            e.prev_action = np.zeros_like(e.prev_action)
-            self._last_user_ctrl = d.ctrl[e.act].copy()
+            for env, _ in set(self.routes.values()) | {(e, None)}:
+                env.prev_action = np.zeros_like(env.prev_action)
         d.ctrl[e.bright] = cmd.light
         self.brightness.apply(cmd.light)
+        self._written = self._controls()
         return cmd

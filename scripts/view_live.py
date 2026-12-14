@@ -11,8 +11,18 @@ along the bottom of the 3D view update live, with telemetry in the top-right cor
   Load a pose         left panel > Simulation > Key, pick a pose, press Load key
   Tracking            start with --track, or press Enter in the viewer to toggle it
                       (head pan + pitch follow the target)
-  Sleep / wake        F8 falls asleep (3 s), F9 wakes up (slow 5 s if asleep, fast if still dozing off);
-                      it also dozes off after 10 s with no movement, and then wakes when you move
+  Sleep / wake        F8 falls asleep (about 10 s), F9 wakes up (slow 5 s if asleep, fast if still dozing off);
+                      it also dozes off by itself after 30 s with no activity at all (no key, no slider,
+                      no camera move, target still). Moving any Control slider (joints, brightness,
+                      mood) or pressing F9 wakes it, also halfway through falling asleep.
+  Moods               slider 'mood_select': 0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.
+                      Add moods from another trained run with --moods-from (see below).
+  Scan                F10: the lamp rises, turns a slow full circle (about 40 s) while its depth camera
+                      scans the room, then builds a 3D map of what is around it. Saved to
+                      results/scans/scan_<time>/ (map.npz, points.ply, topdown.png, frames.npz).
+                      Best with --scene desk (a desk with a book, mug, monitor, plant and laptop).
+                      F9 during a scan stops it.
+                      (On a Mac keyboard hold fn for F8, F9, F10.)
 
 Run (macOS needs mjpython for this kind of viewer):
     mjpython scripts/view_live.py              # still target, tracking off: you drive the lamp
@@ -20,12 +30,17 @@ Run (macOS needs mjpython for this kind of viewer):
     mjpython scripts/view_live.py --track --moving   # target moves on its own and the head follows
     mjpython scripts/view_live.py --policy runs/layer1_gaze_...   # the trained RL policy drives the lamp
     mjpython scripts/view_live.py --policy runs/layer2_moods_...  # mood policy; switch with the mood_select slider
+    mjpython scripts/view_live.py --scene desk --policy runs/layer2_run4_...  # desk scene; press F10 to scan
+    # Layer 1 run 3 for 'awake' tracking, plus curious and sleepy from Layer 2 run 4:
+    mjpython scripts/view_live.py --policy runs/layer1_run3_20261212-0139_s0 \
+                                  --moods-from runs/layer2_run4_20261214-0950_s0
 
 Run from the repo root after `pip install -e .`.
 """
 import argparse
 import os
 import sys
+import threading
 import time
 
 if sys.platform == "darwin":
@@ -40,7 +55,8 @@ from dume.sim.sensors import (Lamp, detect, panel_lidar, target_path, label,
                               DEPTH_NEAR, DEPTH_FAR, TW, TH, WHITE, GREEN)
 
 KEY_ENTER = 257          # GLFW key codes; [ ] and - = are already used by the viewer
-KEY_F8, KEY_F9 = 297, 298
+KEY_F8, KEY_F9, KEY_F10 = 297, 298, 299
+SCENES = {"plain": None, "desk": "scene_desk.xml"}
 FEED_HZ = 20             # how often the sensor panels refresh
 
 
@@ -77,10 +93,16 @@ def main():
     ap.add_argument("--track", action="store_true", help="head follows the target")
     ap.add_argument("--moving", action="store_true", help="target moves on its own")
     ap.add_argument("--policy", metavar="RUN_DIR", help="drive the lamp with a trained policy (runs/...)")
+    ap.add_argument("--moods-from", metavar="RUN_DIR", action="append", default=[],
+                    help="add the moods of another trained run that --policy does not have (repeatable)")
+    ap.add_argument("--scene", choices=list(SCENES), default="plain",
+                    help="plain: lamp on an empty desk; desk: desk with objects to scan (F10)")
     args = ap.parse_args()
 
     from pathlib import Path
+    from dume import MODEL_XML
     from dume.behavior.sleep import State
+    from dume.perception.workspace_map import ScanRecorder, save_scan
     from dume.envs.gaze_env import DumeGazeEnv
     from dume.envs.mood_env import DumeMoodEnv
     from dume.envs.rewards.style import MOODS
@@ -88,16 +110,19 @@ def main():
     from dume.utils.config import load_config
     from dume.utils.policy import TrainedPolicy
 
+    xml_path = str(MODEL_XML.parent / SCENES[args.scene]) if SCENES[args.scene] else None
+    def build(run_dir):
+        run_cfg = load_config(Path(run_dir) / "config.yaml")["env"]
+        env_cls = DumeMoodEnv if run_cfg["id"] == "DumeMood-v0" else DumeGazeEnv
+        return env_cls(**{**run_cfg.get("kwargs", {}), "xml_path": xml_path}), TrainedPolicy(run_dir)
+
     policy = None
     if args.policy:
-        run_cfg = load_config(Path(args.policy) / "config.yaml")["env"]
-        env_cls = DumeMoodEnv if run_cfg["id"] == "DumeMood-v0" else DumeGazeEnv
-        env = env_cls(**run_cfg.get("kwargs", {}))
-        policy = TrainedPolicy(args.policy)
+        env, policy = build(args.policy)
         args.track = False          # the policy does the tracking, not the pixel controller
         print(f"Policy: {policy.model_path}")
     else:
-        env = DumeGazeEnv()
+        env = DumeGazeEnv(xml_path=xml_path)
     env.reset(seed=0, options={"target_mode": "still"})
     key = env.m.key("active")                       # start in the designed active pose
     env.d.qpos[:] = key.qpos
@@ -106,15 +131,25 @@ def main():
     lamp = Lamp(env.m, env.d)
     m, d = lamp.m, lamp.d
     runtime = LampRuntime(env, policy)
+    for run_dir in args.moods_from:
+        if policy is None:
+            sys.exit("--moods-from needs --policy too")
+        env2, pol2 = build(run_dir)
+        env2.reset(seed=0, options={"target_mode": "still"})
+        added = runtime.add_mood_policy(env2, pol2)
+        print(f"Moods from {run_dir}: {', '.join(added) or 'none new'}")
+    runtime.set_mood(runtime.mood)
     runtime.reset(d.time)
     mood_id = m.actuator("mood_select").id
-    has_moods = hasattr(env, "set_mood")
+    has_moods = len(runtime.moods) > 1
+    d.ctrl[mood_id] = MOODS.index(runtime.mood) if runtime.mood in MOODS else 4
     if has_moods:
-        d.ctrl[mood_id] = MOODS.index(env.mood)
-        print(f"Moods in this policy: {', '.join(env.moods)}. mood_select slider: "
+        print(f"Moods available: {', '.join(runtime.moods)}. mood_select slider: "
               "0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.")
-    print("F8: fall asleep   F9: wake up   (it also dozes off after 10 s with no movement)")
-    state = {"track": args.track}
+    print("F8: fall asleep   F9: wake up   F10: scan the room   (dozes off after 30 s with no activity)")
+    last_cam = None
+    state = {"track": args.track, "scan": ""}
+    scan = {"rec": None}
 
     def on_key(key):
         if key == KEY_ENTER:
@@ -123,6 +158,8 @@ def main():
             runtime.press("sleep")
         elif key == KEY_F9:
             runtime.press("wake")
+        elif key == KEY_F10:
+            runtime.press("scan")
 
     with mujoco.viewer.launch_passive(m, d, key_callback=on_key) as viewer:
         with viewer.lock():                           # start framed on the lamp and the target
@@ -137,16 +174,43 @@ def main():
                 if args.moving:
                     d.mocap_pos[0] = target_path(d.time)
                 env._target_vel = (d.mocap_pos[0] - old) / env.dt
-                if has_moods:                         # Layer 2: the mood_select slider picks the mood
+                if has_moods:                         # the mood_select slider picks the mood
                     wanted = MOODS[int(round(float(np.clip(d.ctrl[mood_id], 0, len(MOODS) - 1))))]
-                    state["mood"] = wanted if wanted in env.moods else f"{wanted} (not trained)"
-                    if wanted in env.moods and wanted != env.mood:
-                        env.set_mood(wanted)
+                    state["mood"] = wanted if wanted in runtime.moods else f"{wanted} (not trained)"
+                    if wanted in runtime.moods and wanted != runtime.mood:
+                        runtime.set_mood(wanted)
+                        runtime.ctl.note_activity(d.time, wake=True)
+                cam_now = np.r_[viewer.cam.lookat, viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation]
+                if last_cam is not None and np.abs(cam_now - last_cam).max() > 1e-4:
+                    runtime.ctl.note_activity(d.time)   # moving the view keeps it awake (does not wake it)
+                last_cam = cam_now
                 cmd = runtime.control(d.time)         # sleep/wake behaviour, then the policy if awake
                 state["behaviour"] = cmd.state.value
+                if cmd.state == State.SCANNING and scan["rec"] is None:
+                    scan["rec"] = ScanRecorder(m, d)
+                    state["scan"] = "scanning..."
+                if scan["rec"] is not None and runtime.ctl.scanning_turn(d.time):
+                    scan["rec"].capture(d.time)       # 160x120 depth + segmentation, 10 per second
+                    state["scan"] = f"scanning... {len(scan['rec'].frames)} frames"
+                scan_done = runtime.ctl.scan_finished
+                if scan["rec"] is not None and cmd.state not in (State.SCANNING,) and not scan_done:
+                    scan["rec"].close(); scan["rec"] = None; state["scan"] = "stopped"
                 for _ in range(steps_per_sync):
                     mujoco.mj_step(m, d)
             viewer.sync()
+            if scan["rec"] is not None and scan_done:
+                rec, scan["rec"] = scan["rec"], None
+                rec.close()
+                out_dir = Path("results/scans") / time.strftime("scan_%Y%m%d-%H%M%S")
+                state["scan"] = "building the map..."
+
+                def build(rec=rec, out_dir=out_dir):  # in the background so the viewer keeps running
+                    out, wm = save_scan(rec, out_dir)
+                    c = wm.counts()
+                    state["scan"] = f"saved {out}"
+                    print(f"Scan saved to {out}: {len(rec.frames)} frames, {c['occupied']} obstacle voxels, "
+                          f"{c['free']} free, {c['unknown']} unknown (2 cm voxels). Open topdown.png or points.ply.")
+                threading.Thread(target=build, daemon=True).start()
 
             if time.time() >= next_feed:
                 next_feed = time.time() + 1 / FEED_HZ
@@ -186,12 +250,14 @@ def main():
 
                 names = ["J1 base yaw", "J2 shoulder", "J3 elbow", "J4 head pitch", "J5 head pan"]
                 left = "\n".join(names + ["", "gaze error", "target (true)", "target (sensed)",
-                                          "brightness", "tracking", "state"] + (["mood"] if "mood" in state else []))
+                                          "brightness", "tracking", "state"] + (["mood"] if "mood" in state else [])
+                                 + (["scan"] if state["scan"] else []))
                 right = "\n".join([f"{a:6.1f} deg {t:6.3f} Nm" for a, t in zip(q, tau)] +
                                   ["", f"{gaze_err:.1f} deg", f"{surface:.2f} m", f"{sensed:.2f} m",
                                    f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)",
-                                   f"{state.get('behaviour', 'awake')}  (F8 sleep, F9 wake)"]
-                                  + ([state["mood"]] if "mood" in state else []))
+                                   f"{state.get('behaviour', 'awake')}  (F8 sleep, F9 wake, F10 scan)"]
+                                  + ([state["mood"]] if "mood" in state else [])
+                                  + ([state["scan"]] if state["scan"] else []))
                 viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_100, mujoco.mjtGridPos.mjGRID_TOPRIGHT,
                                   left, right))
 

@@ -1,0 +1,51 @@
+<!--
+  DUMe on a desk with everyday objects, for the scan mode and workspace mapping.
+  Includes the lamp model unchanged (dume.xml); training uses dume.xml alone.
+  Objects are static (no joints), so the robot's state and keyframes are identical.
+  Lamp base at the origin, facing +x. Distances in metres.
+-->
+<mujoco model="dume_lamp_v0_desk">
+  <include file="dume.xml"/>
+
+  <asset>
+    <material name="book_cover" rgba="0.55 0.12 0.15 1" specular="0.2"/>
+    <material name="book_pages" rgba="0.95 0.93 0.86 1"/>
+    <material name="ceramic" rgba="0.92 0.92 0.95 1" specular="0.5" shininess="0.6"/>
+    <material name="plastic_dark" rgba="0.12 0.12 0.14 1" specular="0.4"/>
+    <material name="screen" rgba="0.05 0.07 0.10 1" specular="0.9" shininess="0.9"/>
+    <material name="aluminium" rgba="0.75 0.76 0.78 1" specular="0.7" shininess="0.6"/>
+    <material name="terracotta" rgba="0.72 0.38 0.25 1"/>
+    <material name="leaves" rgba="0.25 0.55 0.25 1"/>
+    <material name="wall" rgba="0.88 0.88 0.85 1"/>
+  </asset>
+
+  <worldbody>
+    <!-- Book, front-left of the lamp -->
+    <body name="book" pos="0.36 0.20 0.016" euler="0 0 20">
+      <geom name="book_cover" type="box" size="0.075 0.105 0.016" material="book_cover"/>
+      <geom name="book_pages" type="box" size="0.072 0.100 0.0165" pos="0.004 0 0" material="book_pages" contype="0" conaffinity="0"/>
+    </body>
+    <!-- Mug, front-right -->
+    <body name="mug" pos="0.32 -0.28 0.05">
+      <geom name="mug" type="cylinder" size="0.042 0.05" material="ceramic"/>
+      <geom name="mug_handle" type="box" size="0.008 0.012 0.03" pos="0 -0.052 0" material="ceramic"/>
+    </body>
+    <!-- Monitor behind the lamp: stand, neck and screen -->
+    <body name="monitor" pos="-0.48 0.05 0">
+      <geom name="monitor_foot" type="box" size="0.10 0.12 0.006" pos="0 0 0.006" material="plastic_dark"/>
+      <geom name="monitor_neck" type="box" size="0.02 0.03 0.10" pos="0 0 0.11" material="plastic_dark"/>
+      <geom name="monitor_screen" type="box" size="0.02 0.30 0.18" pos="0.02 0 0.33" material="screen"/>
+    </body>
+    <!-- Plant pot, left -->
+    <body name="plant" pos="-0.08 0.46 0.06">
+      <geom name="pot" type="cylinder" size="0.06 0.06" material="terracotta"/>
+      <geom name="foliage" type="sphere" size="0.10" pos="0 0 0.15" material="leaves"/>
+    </body>
+    <!-- Closed laptop, right -->
+    <body name="laptop" pos="0.02 -0.50 0.009" euler="0 0 -10">
+      <geom name="laptop" type="box" size="0.16 0.11 0.009" material="aluminium"/>
+    </body>
+    <!-- Wall behind the desk -->
+    <geom name="wall" type="box" size="0.01 1.2 0.6" pos="-0.80 0 0.6" material="wall"/>
+  </worldbody>
+</mujoco>
