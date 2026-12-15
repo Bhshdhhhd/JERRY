@@ -1,16 +1,16 @@
-"""Layer 2: DumeMoodEnv API, mood conditioning and style rewards."""
+"""Layer 2: JerryMoodEnv API, mood conditioning and style rewards."""
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
-from dume.envs.mood_env import DumeMoodEnv
-from dume.envs.rewards.style import MOODS, style_reward, MOOD_DEFAULTS
-from dume.sim.lamp import MAX_SPEED
+from jerry.envs.mood_env import JerryMoodEnv
+from jerry.envs.rewards.style import MOODS, style_reward, MOOD_DEFAULTS
+from jerry.sim.lamp import MAX_SPEED
 
 
 @pytest.fixture
 def env():
-    e = DumeMoodEnv(moods=MOODS)
+    e = JerryMoodEnv(moods=MOODS)
     yield e
     e.close()
 
@@ -30,7 +30,7 @@ def test_mood_sets_onehot_speed_and_filter(env, mood):
 
 
 def test_random_mood_only_from_enabled_list():
-    e = DumeMoodEnv(moods=("curious", "sleepy"))
+    e = JerryMoodEnv(moods=("curious", "sleepy"))
     seen = {e.reset(seed=s)[1]["mood"] for s in range(30)}
     assert seen == {"curious", "sleepy"}
 
@@ -62,7 +62,7 @@ def test_style_terms_point_the_right_way():
 
 
 def test_legacy_vocab_keeps_old_policies_loadable():
-    e = DumeMoodEnv(moods=("curious", "sleepy"), mood_vocab=("curious", "shy", "excited", "sleepy"))
+    e = JerryMoodEnv(moods=("curious", "sleepy"), mood_vocab=("curious", "shy", "excited", "sleepy"))
     obs, _ = e.reset(seed=0, options={"mood": "sleepy"})
     assert obs.shape == (27,) and obs[23 + 3] == 1.0
     e.close()

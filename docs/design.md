@@ -1,5 +1,5 @@
 > **Snapshot of the design document (11 Dec 2026).** Superseded by the current model
-> (`assets/mjcf/dume.xml`) in these points:
+> (`assets/mjcf/jerry.xml`) in these points:
 > - **J5 is a head pan** about the neck rod (-90 to +90 deg), not a roll about the shade axis.
 > - **The head** is a bell-shaped shade (dome back, vented collar, flared to a flat Ø100 mm face)
 >   with the 30 mm sensor window in the centre of the face; the face glows with adjustable brightness.

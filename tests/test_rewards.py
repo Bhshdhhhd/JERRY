@@ -1,7 +1,7 @@
 """Reward terms behave as specified."""
 import numpy as np
 
-from dume.envs.rewards.gaze import GazeRewardWeights, gaze_reward
+from jerry.envs.rewards.gaze import GazeRewardWeights, gaze_reward
 
 W = GazeRewardWeights()
 Z = np.zeros(5)

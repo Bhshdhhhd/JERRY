@@ -1,22 +1,22 @@
 # Layer 2: one policy, many personalities. Train with:
-#   python scripts/train.py --config configs/layer2_moods.yaml
+#   python scripts/train/train.py --config configs/layer2_moods.yaml
 # The Layer 1 settings (run 3) underneath, plus a mood input and per-mood style rewards.
-# Moods and their default definitions: src/dume/envs/rewards/style.py (override them under mood_overrides).
+# Moods and their default definitions: src/jerry/envs/rewards/style.py (override them under mood_overrides).
 run:
   name: layer2_moods
   seed: 0
   total_timesteps: 4_000_000    # three moods
-  n_envs: 10                 # M3 Pro: 11-12 cores; leave one or two free
+  n_envs: 2                  # released policies used 2; more envs train faster but change the PPO batch size
   checkpoint_every: 250_000  # timesteps
 env:
-  id: DumeMood-v0
+  id: JerryMood-v0
   kwargs:
     moods: [awake, curious, sleepy]   # awake = the normal active state (tracks near the designed pose 1)
     mood_overrides: {}           # e.g. {sleepy: {speed_scale: 0.3, style: {low_w: 0.6}}}
     frame_skip: 10           # 500 Hz physics -> 50 Hz policy
     episode_seconds: 10.0
     action_filter: 0.0       # optional command smoothing: applied = f * previous + (1 - f) * new (0.3 tried in run 4)
-    reward:                  # dume.envs.rewards.gaze.GazeRewardWeights
+    reward:                  # jerry.envs.rewards.gaze.GazeRewardWeights
       track: 1.0
       sigma: 0.25
       coarse: 0.5            # dense term: rewards any improvement, even from far away
@@ -27,7 +27,7 @@ env:
       arm: 0.0               # optional shoulder + elbow speed penalty (0.3 tried in run 5)
       collision: 1.0
       limit: 0.05
-    target:                  # dume.sim.targets.TargetConfig
+    target:                  # jerry.sim.targets.TargetConfig
       radius: [0.4, 0.9]
       azimuth_deg: [-100.0, 100.0]
       height: [0.25, 0.55]

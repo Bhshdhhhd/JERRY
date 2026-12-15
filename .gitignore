@@ -3,8 +3,11 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
-# Training output (large, reproducible from configs)
+.pytest_cache/
+# Training output (large, reproducible from configs). Released policies live in models/.
 runs/
+# Scans (large; regenerate with F10 or scripts/demo/run_scan.py)
+results/scans/
 # Media drafts (final videos go in results/ via Git LFS or a link)
 *.mp4
 !results/**/*.mp4

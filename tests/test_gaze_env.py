@@ -1,16 +1,16 @@
-"""DumeGazeEnv follows the Gymnasium API and its observation/action conventions hold."""
+"""JerryGazeEnv follows the Gymnasium API and its observation/action conventions hold."""
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
-from dume.envs.gaze_env import DumeGazeEnv
-from dume.controllers.scripted import ScriptedTracker
-from dume.sim.targets import MODES
+from jerry.envs.gaze_env import JerryGazeEnv
+from jerry.controllers.jacobian import JacobianTracker
+from jerry.sim.targets import MODES
 
 
 @pytest.fixture
 def env():
-    e = DumeGazeEnv()
+    e = JerryGazeEnv()
     yield e
     e.close()
 
@@ -38,13 +38,13 @@ def test_action_respects_motor_speed(env):
     before = env.d.ctrl[env.act].copy()
     env.apply_action(np.ones(5))
     step = env.d.ctrl[env.act] - before
-    from dume.sim.lamp import MAX_SPEED
+    from jerry.sim.lamp import MAX_SPEED
     assert np.all(step <= MAX_SPEED * env.dt + 1e-9)
 
 
 @pytest.mark.parametrize("mode", MODES)
 def test_baseline_tracks_each_mode(env, mode):
-    ctl = ScriptedTracker(env)
+    ctl = JacobianTracker(env)
     obs, _ = env.reset(seed=1, options={"target_mode": mode})
     errs = []
     for _ in range(env.max_steps):
@@ -55,7 +55,7 @@ def test_baseline_tracks_each_mode(env, mode):
 
 
 def test_action_filter_blends_with_previous():
-    e = DumeGazeEnv(action_filter=0.3)
+    e = JerryGazeEnv(action_filter=0.3)
     e.reset(seed=0)
     first = e.apply_action(np.ones(5))
     np.testing.assert_allclose(first, 0.7 * np.ones(5))        # previous applied action was 0
@@ -66,7 +66,7 @@ def test_action_filter_blends_with_previous():
 
 
 def test_step_reports_arm_and_acceleration_penalties():
-    e = DumeGazeEnv(reward={"accel": 1e-4, "arm": 0.3})
+    e = JerryGazeEnv(reward={"accel": 1e-4, "arm": 0.3})
     e.reset(seed=0)
     *_, info = e.step(np.ones(5))
     assert info["r_accel"] < 0 and info["r_arm"] < 0

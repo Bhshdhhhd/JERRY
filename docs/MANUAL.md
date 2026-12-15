@@ -1,19 +1,21 @@
-# DUMe manual and guide
+# JERRY manual and guide
 
-Dec 12, 2026 · @Edge
+v0.5.0 · 16 Dec 2026 · Abhay Mallik
 
 ## 1. Overview
 
-DUMe (Desk Utility & Multi-Emote) is a 5-DOF desk lamp companion robot whose motor control is learned with reinforcement learning (PPO) in the MuJoCo simulator. This manual explains how to set up the repo, what every part does, how to train and evaluate policies, and where future work goes.
+JERRY (Just Evolving, Rewiring and Recognising You) is a 5-DOF desk lamp companion robot whose motor control is learned with reinforcement learning (PPO) in the MuJoCo simulator. This manual explains how to set up the repo, what every part does, how to train and evaluate policies, and where future work goes.
 
 The project is built in four layers, each added on top of the one before:
 
 | Layer | Goal | Status |
 | --- | --- | --- |
 | 1. Gaze tracking | One policy keeps the head's gaze on a moving target, smoothly and with little energy | Done: run 3 is the policy |
-| 2. Personalities | A mood input (curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | Done: awake, curious, sleepy (run 4) |
-| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer over the learned controller | Started: sleep/wake behaviour (F8/F9, idle, wake on movement) |
+| 2. Moods | A mood input (awake, curious, shy, excited, sleepy) plus a style reward per mood: one network, many styles | Done: awake, curious, sleepy (run 4) |
+| 3. Reacting to the user | Webcam (MediaPipe) and rules that switch the mood: an attention-and-affect layer over the learned controller | Started: sleep/wake behaviour (F8/F9, 30 s idle, wake on movement or any control); 360° scan and workspace map (F10) |
 | 4. Still a lamp | Keep a book on the desk lit while glancing at the user: usefulness against expressiveness | Planned |
+
+The full plan, with acceptance criteria per milestone, is in [ROADMAP.md](ROADMAP.md). A Jacobian look-at controller (`src/jerry/controllers/jacobian.py`) is kept as the baseline every learned policy is compared with.
 
 Tools: Python 3.11, MuJoCo 4.1, Gymnasium, Stable-Baselines3 (PPO), PyTorch, OpenCV, TensorBoard, pytest, git.
 
@@ -21,91 +23,71 @@ Tools: Python 3.11, MuJoCo 4.1, Gymnasium, Stable-Baselines3 (PPO), PyTorch, Ope
 
 Setup takes about five minutes on the MacBook Pro (M3 Pro) and uses the existing `rl` virtual environment. These commands assume the venvs live in `~/Projects/robotics/venvs/`; adjust the path if `rl` is elsewhere.
 
-**1. Unpack the repo**, moving the old project folder aside:
+**1. Unpack the repo** into a new folder (your older project folders stay untouched):
 
 ```bash
 cd ~/Projects/robotics
-mv DUMe DUMe_old
-tar -xzf ~/Downloads/DUMe_layer1.tar.gz
-cp "DUMe_old/Desk_Utility&Multi_Emote.docx" DUMe/docs/
-cd DUMe
+tar -xzf ~/Downloads/JERRY_v0.5.0.tar.gz     # creates ~/Projects/robotics/JERRY
+cd JERRY
 ```
 
 **2. Install** the package and its dependencies into the `rl` venv:
 
 ```bash
 source ~/Projects/robotics/venvs/rl/bin/activate
+pip uninstall -y dume          # the package's old name, if it was installed
 pip install -e ".[dev]"
 ```
 
 `-e` (editable) means code changes take effect without reinstalling. This also installs MuJoCo, OpenCV and `mjpython`.
 
-**3. Check** that everything works (expect `20 passed`):
+**3. Check** that everything works (expect `55 passed`):
 
 ```bash
-pytest
+make test
 ```
 
 **4. See the trained policy** in the interactive viewer; drag the peach sphere and the lamp follows it:
 
 ```bash
-mjpython scripts/view_live.py --policy runs/layer1_run3_20261212-0139_s0
+make demo        # = mjpython scripts/demo/view_live.py --scene desk --policy models/layer2_moods
 ```
 
-**Every session afterwards:** `cd ~/Projects/robotics/DUMe` and `source ~/Projects/robotics/venvs/rl/bin/activate`.
+**Every session afterwards:** `cd ~/Projects/robotics/JERRY` and `source ~/Projects/robotics/venvs/rl/bin/activate`. `make help` lists all shortcuts.
 
 ## 3. Repository map
 
-The repo follows the standard Python layout: importable code in `src/dume/`, entry-point scripts in `scripts/`, settings in `configs/`, tests in `tests/`, and generated output kept apart from code. Items marked (L2), (L3), (L4) are placeholders for later layers.
+The repo follows the standard Python layout: importable code in `src/jerry/`, entry-point scripts in `scripts/` (grouped by purpose), settings in `configs/`, released policies in `models/`, tests in `tests/`, and generated output kept apart from code.
 
 ```
-DUMe/
-├── README.md                project summary, setup, usage
-├── pyproject.toml           package metadata and dependencies
-├── .gitignore               keeps runs/, caches and draft videos out of git
-├── assets/mjcf/
-│   ├── dume.xml             the robot and scene (generated, self-contained)
-│   └── gen_dume.py          generator for dume.xml: edit this, then regenerate
-├── configs/
-│   └── layer1_gaze.yaml     every Layer 1 setting: env, reward, curriculum, PPO, eval
-├── src/dume/
-│   ├── __init__.py          paths (REPO_ROOT, MODEL_XML), version
-│   ├── sim/
-│   │   ├── lamp.py          load the model, joint/motor names, speed limits, brightness, gaze helpers
-│   │   ├── sensors.py       RGB, depth, IR + dots, lidar; the sensor dashboard
-│   │   └── targets.py       how the target (user's head) moves
-│   ├── envs/
-│   │   ├── gaze_env.py      Layer 1 environment, DumeGaze-v0
-│   │   ├── mood_env.py      (L2)
-│   │   ├── lamp_task_env.py (L4)
-│   │   └── rewards/
-│   │       ├── gaze.py      Layer 1 reward terms
-│   │       ├── style.py     (L2)
-│   │       └── illumination.py (L4)
-│   ├── controllers/scripted.py   Jacobian look-at baseline
-│   ├── perception/, behavior/, runtime/   (L3)
-│   └── utils/
-│       ├── config.py        load/save YAML configs
-│       ├── policy.py        load a trained run for evaluation or live use
-│       └── metrics.py       evaluation metrics
-├── scripts/
-│   ├── train.py             train PPO from a config
-│   ├── train_seeds.sh       train + evaluate several seeds, then summarise
-│   ├── summarize_seeds.py   mean ± std across seeds
-│   ├── evaluate.py          metrics table: baseline vs policy
-│   ├── record_video.py      demo video
-│   ├── view_live.py         interactive viewer + live sensor feeds (+ policy)
-│   └── sensor_dashboard.py  all sensors in one window
-├── tests/                   test_model.py, test_gaze_env.py, test_rewards.py
-├── runs/                    training output, one folder per run (not in git)
+JERRY/
+├── assets/mjcf/            robot model (jerry.xml) and the desk scene (scene_desk.xml)
+├── configs/                one YAML per training setup (layer1_gaze, layer2_moods)
+├── docs/                   ROADMAP, design, experiments log, full manual, media
+├── models/                 released policies: layer1_gaze/, layer2_moods/ (+ model card)
 ├── results/
-│   ├── layer1_eval.md/.csv  current best evaluation
-│   ├── experiments/         every run's config and evaluation
-│   └── videos/              demo videos
-└── docs/
-    ├── design.md            design description of the robot
-    ├── experiments.md       experiment log: what each run changed and why
-    └── media/               images
+│   ├── layer1/             eval.md/.csv and every run's config + evaluation (runs/)
+│   ├── layer2/             same for Layer 2
+│   └── videos/             demo videos
+├── scripts/
+│   ├── train/              train.py, train_seeds.sh
+│   ├── eval/               evaluate_gaze.py, evaluate_moods.py, summarize_seeds.py
+│   ├── demo/               view_live.py, run_scan.py, sensor_dashboard.py
+│   ├── record/             record_gaze.py, record_moods.py, record_sleep_demo.py
+│   └── tools/              gen_model.py (generates assets/mjcf/jerry.xml)
+├── src/jerry/
+│   ├── sim/                model loading, sensors, target motion
+│   ├── envs/               Gymnasium environments and reward functions
+│   ├── controllers/        Jacobian baseline
+│   ├── behavior/           sleep / wake / scan state machine and animations
+│   ├── perception/         scan recording and workspace map
+│   ├── runtime/            LampRuntime: behaviour + policies, live
+│   └── utils/              configs, policy loading, metrics
+├── tests/                  pytest suite
+├── Makefile                common commands (make help)
+├── pyproject.toml          package metadata and dependencies
+├── CHANGELOG.md
+└── LICENSE
 ```
 
 **Inside a run folder** (`runs/<name>_<date>_s<seed>/`):
@@ -123,7 +105,7 @@ A policy always needs its matching `vecnormalize.pkl`; without it, the observati
 
 ## 4. The robot model
 
-`assets/mjcf/dume.xml` holds the whole robot and scene in one file, with no external meshes or textures. It is generated by `gen_dume.py`, which computes the bell-shaped shade and the joint motors.
+`assets/mjcf/jerry.xml` holds the whole robot and scene in one file, with no external meshes or textures. It is generated by `gen_model.py`, which computes the bell-shaped shade and the joint motors.
 
 ### Joints
 
@@ -168,18 +150,18 @@ Other cameras: `side` and `three_quarter` for videos. Named sensors in the XML g
 
 ### The light
 
-Brightness (0 = off, 1 = full) sets both the face's glow and the light the lamp throws. Scripts apply it through `dume.sim.lamp.Brightness`; in the viewer, use the `lamp_brightness` slider.
+Brightness (0 = off, 1 = full) sets both the face's glow and the light the lamp throws. Scripts apply it through `jerry.sim.lamp.Brightness`; in the viewer, use the `lamp_brightness` slider.
 
 ### Changing the model
 
-1. Edit `assets/mjcf/gen_dume.py` (dimensions, masses, ranges, shade profile).
-2. Regenerate: `python assets/mjcf/gen_dume.py assets/mjcf/dume.xml`
+1. Edit `scripts/tools/gen_model.py` (dimensions, masses, ranges, shade profile).
+2. Regenerate: `python scripts/tools/gen_model.py assets/mjcf/jerry.xml`
 3. Run `pytest`. The model tests check that every saved pose still holds without collisions.
 4. Retrain: an old policy is not valid for a changed robot.
 
 ## 5. Layer 1 environment reference
 
-`DumeGazeEnv` (Gymnasium id `DumeGaze-v0`, file `src/dume/envs/gaze_env.py`) asks the lamp to keep its gaze, the RGB camera's axis, on a moving target.
+`JerryGazeEnv` (Gymnasium id `JerryGaze-v0`, file `src/jerry/envs/gaze_env.py`) asks the lamp to keep its gaze, the RGB camera's axis, on a moving target.
 
 ### Timing
 
@@ -215,7 +197,7 @@ r = 1.0 · exp(−(θ / 0.25)²)      sharp tracking: rewards precision (θ = ga
   − k · 0.05 · (joints within 5° of a limit)
 ```
 
-`k` is the penalty scale, ramped by the curriculum. The maximum per-step reward is 1.5, so the best possible episode return is 750. Each term is logged separately to TensorBoard as `dume/r_<term>`.
+`k` is the penalty scale, ramped by the curriculum. The maximum per-step reward is 1.5, so the best possible episode return is 750. Each term is logged separately to TensorBoard as `jerry/r_<term>`.
 
 ### Target motion
 
@@ -244,14 +226,15 @@ Run every command from the repo root with the `rl` venv active. Use `python` for
 
 | Task | Command | Takes |
 | --- | --- | --- |
-| Run tests | `pytest` | \~1 s |
-| Train | `python scripts/train.py --config configs/layer1_gaze.yaml` | \~10–15 min (3M steps, M3 Pro) |
+| Run tests | `make test` (or `pytest`) | under a minute |
+| Train | `python scripts/train/train.py --config configs/layer1_gaze.yaml` | \~10–15 min (3M steps, M3 Pro) |
 | Watch training | `tensorboard --logdir runs`, then open http://localhost:6006 | — |
-| Evaluate | `python scripts/evaluate.py --run runs/<run>` | a few min |
-| Record video | `python scripts/record_video.py --run runs/<run>` | a few min |
-| Live viewer + policy | `mjpython scripts/view_live.py --policy runs/<run>` | — |
-| Live viewer, manual | `mjpython scripts/view_live.py` | — |
-| Sensor dashboard | `python scripts/sensor_dashboard.py` | — |
+| Evaluate (Jacobian baseline vs policy) | `python scripts/eval/evaluate_gaze.py --run models/layer1_gaze` (or `runs/<run>`) | a few min |
+| Record video | `python scripts/record/record_gaze.py --run models/layer1_gaze` (or `--jacobian`) | a few min |
+| Live viewer + policy | `mjpython scripts/demo/view_live.py --scene desk --policy models/layer2_moods` | — |
+| Live viewer, Jacobian baseline | `mjpython scripts/demo/view_live.py --jacobian --moving` | — |
+| Live viewer, manual | `mjpython scripts/demo/view_live.py` | — |
+| Sensor dashboard | `python scripts/demo/sensor_dashboard.py` | — |
 
 ### train.py
 
@@ -265,78 +248,82 @@ Trains PPO with the settings in a config file and writes a new folder in `runs/`
 | `--seed N` | Override the random seed |
 | `--name NAME` | Override the run name used in the folder |
 
-A quick trial: `python scripts/train.py --timesteps 100000 --name trial`.
+A quick trial: `python scripts/train/train.py --timesteps 100000 --name trial`.
 
 ### train\_seeds.sh (several seeds)
 
 Trains a config with several seeds, evaluates each run and writes `results/seeds/summary.md` with mean ± std across seeds. Use this before quoting any result: one seed can be lucky.
 
 ```bash
-bash scripts/train_seeds.sh                                 # configs/layer1_gaze.yaml, seeds 0 1 2
-bash scripts/train_seeds.sh configs/layer1_gaze.yaml 0 1 2 3 4
+bash scripts/train/train_seeds.sh                                 # configs/layer1_gaze.yaml, seeds 0 1 2
+bash scripts/train/train_seeds.sh configs/layer1_gaze.yaml 0 1 2 3 4
 ```
 
-Each seed takes about 10–15 minutes on the M3 Pro. To summarise runs you evaluated yourself: `python scripts/summarize_seeds.py results/seeds/*_eval.csv`.
+Each seed takes about 10–15 minutes on the M3 Pro. To summarise runs you evaluated yourself: `python scripts/eval/summarize_seeds.py results/seeds/*_eval.csv`.
 
 ### Layer 2 commands
 
 | Task | Command |
 | --- | --- |
-| Train the mood policy | `python scripts/train.py --config configs/layer2_moods.yaml` (\~25–45 min on the M3 Pro) |
-| Evaluate per mood, vs the Layer 1 policy | `python scripts/evaluate_moods.py --run runs/<layer2 run> --reference runs/<layer1 run>` → `results/layer2_eval.md` |
-| Video of every mood on the same target | `python scripts/record_moods.py --run runs/<layer2 run>` → `results/videos/layer2_moods.mp4` |
-| Video of every sleep/wake transition | `python scripts/record_sleep_demo.py --run runs/<layer2 run>` → `results/videos/sleep_wake_demo.mp4` |
-| Live: moods, sleep and wake | `mjpython scripts/view_live.py --policy runs/<layer2 run>`; `mood_select` slider (0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake); F8 sleep, F9 wake, F10 scan |
-| Live: Layer 1 awake + Layer 2 moods | `mjpython scripts/view_live.py --policy runs/layer1_run3_20261212-0139_s0 --moods-from runs/layer2_run4_20261214-0950_s0` |
-| Scan + workspace map (headless) | `python scripts/run_scan.py [--video results/videos/scan_demo.mp4] [--check-pose J1 J2 J3 J4 J5]` |
+| Train the mood policy | `python scripts/train/train.py --config configs/layer2_moods.yaml` (\~25–45 min on the M3 Pro) |
+| Evaluate per mood, vs the Layer 1 policy | `python scripts/eval/evaluate_moods.py --run models/layer2_moods --reference models/layer1_gaze` → `results/layer2/eval.md` |
+| Video of every mood on the same target | `python scripts/record/record_moods.py --run models/layer2_moods` → `results/videos/layer2_moods.mp4` |
+| Video of every sleep/wake transition | `python scripts/record/record_sleep_demo.py --run models/layer2_moods` → `results/videos/sleep_wake_demo.mp4` |
+| Live: sleep, wake and scan | `mjpython scripts/demo/view_live.py --scene desk --policy models/layer2_moods`; F8 sleep, F9 wake, F10 scan, Enter pause; the mood row shows what the lamp is doing |
+| Live: Layer 1 awake + Layer 2 moods | `mjpython scripts/demo/view_live.py --policy models/layer1_gaze --moods-from models/layer2_moods` |
+| Scan + workspace map (headless) | `python scripts/demo/run_scan.py [--video results/videos/scan_demo.mp4] [--check-pose J1 J2 J3 J4 J5]` |
 
-The current Layer 2 policy is `runs/layer2_run4_20261214-0950_s0`.
+The current Layer 2 policy is `models/layer2_moods`.
 
 ### Watching training in TensorBoard
 
 | Plot | Healthy sign |
 | --- | --- |
 | `eval/mean_reward` | Rises towards 750 (run 3 reached 663 at 2M steps) |
-| `dume/gaze_err_deg` | Falls from \~100° to a few degrees |
-| `dume/r_track`, `dume/r_coarse` | Rise |
-| `dume/r_smooth`, `dume/r_energy` | Shrink towards 0 once the penalties are at full strength |
+| `jerry/gaze_err_deg` | Falls from \~100° to a few degrees |
+| `jerry/r_track`, `jerry/r_coarse` | Rise |
+| `jerry/r_smooth`, `jerry/r_energy` | Shrink towards 0 once the penalties are at full strength |
 | `curriculum/penalty_scale`, `curriculum/target_speed` | Ramp to 1.0 by halfway |
 | `train/std` | Falls slowly (exploration narrowing) |
 
-### evaluate.py
+### eval/evaluate\_gaze.py
 
-Runs the scripted baseline, and the policy if `--run` is given, on all four target modes with fixed seeds. Writes `results/layer1_eval.md` and `.csv`.
+Runs the Jacobian baseline, and the policy if `--run` is given, on all four target modes with fixed seeds. Writes `results/layer1/eval.md` and `.csv`.
 
 | Option | Effect |
 | --- | --- |
-| `--run` | Run folder of a trained policy; leave out to evaluate the baseline alone |
+| `--run` | Policy folder (`models/...` or `runs/...`); leave out to evaluate the Jacobian baseline alone |
 | `--which best\|final` | Best checkpoint (default) or the final model |
 | `--episodes N` | Episodes per target mode (default 20) |
-| `--out PATH` | Output path without extension (default `results/layer1_eval`) |
+| `--out PATH` | Output path without extension (default `results/layer1/eval`) |
 
-### record\_video.py
+### record/record\_gaze.py
 
-Records a 1280 × 720 video of the scene with the head camera as an inset and the live gaze error. By default it records one 10 s episode of each target mode, saved to `results/videos/`. Options: `--run` or `--baseline`, `--mode smooth|still|jumps|drift`, `--seed`, `--out`.
+Records a 1280 × 720 video of the scene with the head camera as an inset and the live gaze error. By default it records one 10 s episode of each target mode, saved to `results/videos/`. Options: `--run` or `--jacobian`, `--mode smooth|still|jumps|drift`, `--seed`, `--out`.
 
-### view\_live.py (needs `mjpython`)
+### demo/view\_live.py (needs `mjpython`)
 
 The interactive MuJoCo viewer, with the RGB, depth, IR and lidar feeds along the bottom and telemetry in the top-right.
 
-- `--policy runs/<run>`: the trained policy drives the lamp.
+- `--policy models/layer2_moods` (or any `runs/<run>`): a trained policy drives the lamp.
+- `--jacobian`: the Jacobian baseline drives the lamp, to compare with the policies.
+- `--moods-from DIR`: add the moods of another policy (e.g. Layer 1 for awake + Layer 2 for curious and sleepy).
+- `--scene desk`: the desk scene with objects to scan (F10).
 - `--track`: a simple pixel-based controller follows the target (no policy).
 - `--moving`: the target moves by itself.
 
 In the viewer:
 
 - **Move the target:** double-click the peach sphere, then Ctrl + right-drag.
-- **Move joints by hand:** Control panel sliders `a1`–`a5` (without `--policy`).
+- **Move joints by hand:** Control panel sliders `a1`–`a5` (without a policy, or after pausing it with Enter).
 - **Brightness:** `lamp_brightness` slider.
-- **Tracking on/off:** Enter.
+- **Tracking on/off:** Enter (with a policy or `--jacobian`: pauses and resumes it).
+- **Sleep / wake / scan:** F8 / F9 / F10 (hold fn on a Mac).
 - **Load a pose:** Simulation → Key.
 - **Look through the head camera:** Rendering → Camera → `rgb_cam`.
 - **Show sensor marker points:** press 4.
 
-### sensor\_dashboard.py (plain `python`)
+### demo/sensor\_dashboard.py (plain `python`)
 
 One window with six panels: scene, RGB with detection, depth, IR + dots, lidar, telemetry. Keys (click the window first): `t` tracking, `]`/`[` brightness, `m` target moving/still, space pause, `q` quit. `--save N` writes N frames as PNG instead of opening a window.
 
@@ -412,7 +399,7 @@ All Layer 1 settings live in `configs/layer1_gaze.yaml`. To try a change, copy t
 | `every` | 100,000 | Steps between evaluations during training |
 | `episodes` | 20 | Episodes per evaluation |
 
-The reward weights in the config override the defaults in `src/dume/envs/rewards/gaze.py`. Keep the two in step when you change the standard values.
+The reward weights in the config override the defaults in `src/jerry/envs/rewards/gaze.py`. Keep the two in step when you change the standard values.
 
 ## 8. Reading results
 
@@ -430,7 +417,7 @@ The reward weights in the config override the defaults in `src/dume/envs/rewards
 
 ### Current results (run 3, 2M steps)
 
-|  | Scripted baseline | Run 3 policy |
+|  | Jacobian baseline | Run 3 policy |
 | --- | --- | --- |
 | Within 5° | 38–88 % | 85–97 % |
 | Median error | 2.2–7.3° | 0.7–0.9° |
@@ -457,9 +444,9 @@ Every experiment follows the same loop, so any result can be traced back to the 
 2. **New config file** for the experiment, e.g. `configs/layer1_gaze_accel.yaml`.
 3. **Trial run** (`--timesteps 100000`) to catch crashes and check that the reward rises.
 4. **Full run** (3M steps); watch TensorBoard.
-5. **Evaluate** with `evaluate.py --run ... --out results/experiments/runN_eval`, and copy the run's `config.yaml` to `results/experiments/runN_config.yaml`.
+5. **Evaluate** with `evaluate.py --run ... --out results/layer1/runs/runN_eval`, and copy the run's `config.yaml` to `results/layer1/runs/runN_config.yaml`.
 6. **Log it** in `docs/experiments.md`: what changed, the key numbers, what happened and why.
-7. **Promote the best run.** If it beats the current best, copy its evaluation to `results/layer1_eval.md` and record a video.
+7. **Promote the best run.** If it beats the current best, copy its evaluation to `results/layer1/eval.md` and record a video.
 8. **Commit.**
 
 ### What goes in git
@@ -494,14 +481,14 @@ Each layer adds files and leaves earlier ones unchanged, so earlier results stay
 
 | Layer | New code | New config | Builds on |
 | --- | --- | --- | --- |
-| 2. Personalities | `envs/mood_env.py` (`DumeMoodEnv`), `envs/rewards/style.py` | `configs/layer2_moods.yaml` | `DumeGazeEnv`: same task, plus a mood input and style reward |
+| 2. Personalities | `envs/mood_env.py` (`JerryMoodEnv`), `envs/rewards/style.py` | `configs/layer2_moods.yaml` | `JerryGazeEnv`: same task, plus a mood input and style reward |
 | 3. Reacting to the user | `perception/` (MediaPipe, webcam → 3D target), `behavior/mood_fsm.py`, `runtime/live.py` | `configs/layer3_live.yaml` | A trained Layer 2 policy |
-| 4. Still a lamp | `envs/lamp_task_env.py`, `envs/rewards/illumination.py`, `assets/mjcf/scene_desk_book.xml` | `configs/layer4_lamp.yaml` | `DumeMoodEnv` |
+| 4. Still a lamp | `envs/lamp_task_env.py`, `envs/rewards/illumination.py`, `assets/mjcf/scene_desk_book.xml` | `configs/layer4_lamp.yaml` | `JerryMoodEnv` |
 
 ### Layer 2 in more detail
 
-- **Environment:** subclass `DumeGazeEnv`. Add a one-hot mood (4 values) to the observation, sample a mood each episode, and add `style_reward(mood, state)` to the Layer 1 reward.
-- **Register** it in `envs/__init__.py` (e.g. `DumeMood-v0`) and add it to the `ENVS` table in `scripts/train.py`.
+- **Environment:** subclass `JerryGazeEnv`. Add a one-hot mood (4 values) to the observation, sample a mood each episode, and add `style_reward(mood, state)` to the Layer 1 reward.
+- **Register** it in `envs/__init__.py` (e.g. `JerryMood-v0`) and add it to the `ENVS` table in `scripts/train/train.py`.
 - **Mood design notes:**
   - The head has no roll joint, so "curious" should lean in and raise the head instead of tilting.
   - Shy's "look away briefly" needs a timer or phase input, or the policy will look away constantly.
@@ -522,9 +509,9 @@ The light cone can reuse the lidar's ray-casting code in `sim/sensors.py`. The r
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `launch_passive requires that the Python script be run under mjpython on macOS` | A viewer script was started with `python` | Use `mjpython scripts/view_live.py ...` |
+| `launch_passive requires that the Python script be run under mjpython on macOS` | A viewer script was started with `python` | Use `mjpython scripts/demo/view_live.py ...` |
 | `RuntimeError: Caught an unknown exception!` when opening a viewer | The blocking viewer was started under `mjpython` | Use plain `python` for scripts that call `mujoco.viewer.launch` |
-| `ModuleNotFoundError: No module named 'dume'` | Package not installed in the active venv, or the wrong venv is active | Activate `rl`, then `pip install -e ".[dev]"` from the repo root |
+| `ModuleNotFoundError: No module named 'jerry'` | Package not installed in the active venv, or the wrong venv is active | Activate `rl`, then `pip install -e ".[dev]"` from the repo root |
 | `mjpython: command not found` | MuJoCo not installed in the active venv | `pip install -e .` installs it into `rl` |
 | `No module named cv2` | OpenCV missing | `pip install opencv-python` |
 | Lamp face looks dark | Viewer lighting, or brightness at 0 | Use `view_live.py`; raise the `lamp_brightness` slider |
@@ -534,7 +521,7 @@ The light cone can reuse the lidar's ray-casting code in `sim/sensors.py`. The r
 | Policy tracks well but jitters | Smoothness and energy penalties too weak (the run 1 failure) | Raise them gradually, or add an acceleration penalty |
 | Training much slower than expected | Too many or too few environments | Use `--n-envs 10` on the M3 Pro; close heavy apps |
 | Many TensorBoard runs overlap | All runs are under `runs/` | Untick runs in the TensorBoard sidebar, or point `--logdir` at one run folder |
-| `pytest` fails after editing the model | A pose now collides or drifts | Check the change in `gen_dume.py`; re-check poses in the viewer |
+| `pytest` fails after editing the model | A pose now collides or drifts | Check the change in `gen_model.py`; re-check poses in the viewer |
 
 The venvs are in `~/Projects/robotics/venvs/` (seen in an earlier error message). If commands cannot find them, check with `ls ~/Projects/robotics/venvs ~/venvs`.
 
@@ -544,7 +531,7 @@ One network tracks the user in visibly different styles, chosen by a mood input.
 
 ### How it works
 
-`DumeMoodEnv` (`DumeMood-v0`, `src/dume/envs/mood_env.py`) is the Layer 1 environment plus a mood. Each episode picks a mood from the config's `moods` list; the policy sees it as 4 extra observation numbers (one-hot, order curious, shy, excited, sleepy), 27 in total. The mood changes four things:
+`JerryMoodEnv` (`JerryMood-v0`, `src/jerry/envs/mood_env.py`) is the Layer 1 environment plus a mood. Each episode picks a mood from the config's `moods` list; the policy sees it as 4 extra observation numbers (one-hot, order curious, shy, excited, sleepy), 27 in total. The mood changes four things:
 
 | Lever | Effect |
 | --- | --- |
@@ -553,7 +540,7 @@ One network tracks the user in visibly different styles, chosen by a mood input.
 | `weights` | Changes to the Layer 1 reward weights |
 | `style` | An extra reward describing how the mood should look |
 
-All four moods are defined in `src/dume/envs/rewards/style.py` (`MOOD_DEFAULTS`). Override any of them in the config under `mood_overrides`, e.g. `{sleepy: {speed_scale: 0.3}}`.
+All four moods are defined in `src/jerry/envs/rewards/style.py` (`MOOD_DEFAULTS`). Override any of them in the config under `mood_overrides`, e.g. `{sleepy: {speed_scale: 0.3}}`.
 
 ### The moods
 
@@ -615,8 +602,8 @@ The base keeps its heading, so the lamp falls asleep facing where it was looking
 
 ### Where it lives
 
-- `src/dume/behavior/sleep.py`: the poses, the animations and the `SleepController` state machine. Change timings or keyframes there.
-- `src/dume/runtime/live.py`: `LampRuntime` runs the behaviour and the policy together, used by the viewer and the demo video.
+- `src/jerry/behavior/sleep.py`: the poses, the animations and the `SleepController` state machine. Change timings or keyframes there.
+- `src/jerry/runtime/live.py`: `LampRuntime` runs the behaviour and the policy together, used by the viewer and the demo video.
 - `tests/test_sleep.py`: timing, every transition, and a physics test that the animations reach the poses without collisions.
 
 The animations are keyframed, not learned. A fixed, designed motion is what keyframes are for, and these keyframes can later serve as motion references for learned style (the motion-prior idea from Coros's work).
@@ -626,7 +613,7 @@ The animations are keyframed, not learned. A fixed, designed motion is what keyf
 Layers 1 and 2 are delivered, and Layer 3 has started with the sleep/wake behaviour. The Layer 2 policy (run 4) has three moods; awake holds the designed active pose while tracking, and is smoother and more efficient than the Layer 1 policy. The repo has 9 commits and 41 passing tests.
 
 - [ ] Unpack the repo on the Mac and confirm `pytest` passes (41 tests).
-- [ ] Try it live: `mjpython scripts/view_live.py --policy runs/layer2_run4_20261214-0950_s0`; press F8 and F9, and leave everything still for 30 s.
+- [ ] Try it live: `mjpython scripts/demo/view_live.py --policy models/layer2_moods`; press F8 and F9, and leave everything still for 30 s.
 - [ ] Three seeds of each layer's config for the application (mean ± std).
 - [ ] Layer 2: add excited and shy, balancing style weights against energy.
 - [ ] Layer 3: webcam perception (MediaPipe) and the mood rules; plug the sleep/wake triggers into real user activity.

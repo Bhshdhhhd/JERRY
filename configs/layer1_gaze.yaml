@@ -1,18 +1,18 @@
-# Layer 1: gaze tracking. Train with:  python scripts/train.py --config configs/layer1_gaze.yaml
+# Layer 1: gaze tracking. Train with:  python scripts/train/train.py --config configs/layer1_gaze.yaml
 # These settings reproduce run 3, the current best (see docs/experiments.md).
 run:
   name: layer1_gaze
   seed: 0
-  total_timesteps: 3_000_000
-  n_envs: 10                 # M3 Pro: 11-12 cores; leave one or two free
+  total_timesteps: 2_000_000  # the released policy (models/layer1_gaze) was trained for 2M steps
+  n_envs: 2                  # released policies used 2; more envs train faster but change the PPO batch size
   checkpoint_every: 250_000  # timesteps
 env:
-  id: DumeGaze-v0
+  id: JerryGaze-v0
   kwargs:
     frame_skip: 10           # 500 Hz physics -> 50 Hz policy
     episode_seconds: 10.0
     action_filter: 0.0       # optional command smoothing: applied = f * previous + (1 - f) * new (0.3 tried in run 4)
-    reward:                  # dume.envs.rewards.gaze.GazeRewardWeights
+    reward:                  # jerry.envs.rewards.gaze.GazeRewardWeights
       track: 1.0
       sigma: 0.25
       coarse: 0.5            # dense term: rewards any improvement, even from far away
@@ -23,7 +23,7 @@ env:
       arm: 0.0               # optional shoulder + elbow speed penalty (0.3 tried in run 5)
       collision: 1.0
       limit: 0.05
-    target:                  # dume.sim.targets.TargetConfig
+    target:                  # jerry.sim.targets.TargetConfig
       radius: [0.4, 0.9]
       azimuth_deg: [-100.0, 100.0]
       height: [0.25, 0.55]

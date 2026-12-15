@@ -1,11 +1,11 @@
 <!--
-  DUMe on a desk with everyday objects, for the scan mode and workspace mapping.
-  Includes the lamp model unchanged (dume.xml); training uses dume.xml alone.
+  JERRY on a desk with everyday objects, for the scan mode and workspace mapping.
+  Includes the lamp model unchanged (jerry.xml); training uses jerry.xml alone.
   Objects are static (no joints), so the robot's state and keyframes are identical.
   Lamp base at the origin, facing +x. Distances in metres.
 -->
-<mujoco model="dume_lamp_v0_desk">
-  <include file="dume.xml"/>
+<mujoco model="jerry_lamp_v0_desk">
+  <include file="jerry.xml"/>
 
   <asset>
     <material name="book_cover" rgba="0.55 0.12 0.15 1" specular="0.2"/>

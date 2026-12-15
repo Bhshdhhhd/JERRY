@@ -3,8 +3,8 @@
 ## Layer 1: gaze tracking
 
 All runs: PPO (Stable-Baselines3), 2,000,000 steps, 2 parallel environments (cloud CPU, ~25-27 min each),
-seed 0. Evaluation: 10 episodes per target mode, seeds 0-9, same seeds for the scripted baseline.
-Configs and full tables: `results/experiments/`.
+seed 0. Evaluation: 10 episodes per target mode, seeds 0-9, same seeds for the Jacobian baseline.
+Configs and full tables: `results/layer1/runs/`.
 
 ## Summary
 
@@ -48,7 +48,7 @@ default (`action_filter`, `reward.accel`, `reward.arm`).
 
 ## Open issues and next steps
 
-1. **Seeds first.** Train run 3's config with three seeds at 3M steps (`bash scripts/train_seeds.sh`,
+1. **Seeds first.** Train run 3's config with three seeds at 3M steps (`bash scripts/train/train_seeds.sh`,
    ~10-15 min per seed on the M3 Pro) and report mean +/- std. This measures the run-to-run variance and
    shows whether run 3 is typical.
 2. **Then smoothness.** Smoothness and energy are still above the baseline, partly for a structural
@@ -59,11 +59,11 @@ default (`action_filter`, `reward.accel`, `reward.arm`).
 
 ## Layer 2: one policy, many personalities
 
-All runs: `configs/layer2_moods.yaml` (DumeMood-v0, Layer 1 run 3 settings underneath), moods curious and
+All runs: `configs/layer2_moods.yaml` (JerryMood-v0, Layer 1 run 3 settings underneath), moods curious and
 sleepy, PPO, 3,000,000 steps, 2 environments (cloud CPU, ~36 min each), seed 0. Evaluation
-(`scripts/evaluate_moods.py`): 10 episodes x 3 target motions (smooth, still, jumps) per mood, same seeds
+(`scripts/eval/evaluate_moods.py`): 10 episodes x 3 target motions (smooth, still, jumps) per mood, same seeds
 for every mood, with the Layer 1 run 3 policy as a neutral reference. Configs and tables:
-`results/experiments/layer2/`.
+`results/layer2/runs/`.
 
 | Run | Change | Curious: eye-to-target / eye height / head speed / energy | Sleepy: eye height / energy | Verdict |
 |---|---|---|---|---|
@@ -107,10 +107,28 @@ than in run 3: jerk 303 vs 509). No mood reverses direction more than 0.6 times 
 target. **Run 4 is the Layer 2 policy.**
 
 The sleep/wake behaviour (falling asleep into pose 2, waking up) is keyframed, not learned:
-`src/dume/behavior/sleep.py`, demo in `results/videos/sleep_wake_demo.mp4`.
+`src/jerry/behavior/sleep.py`, demo in `results/videos/sleep_wake_demo.mp4`.
+
+### Tracking posture check (16 Dec)
+
+The wanted tracking posture is upright: shoulder about −32°, elbow 80°, head pitch 56°. Five episodes
+(smooth ×3, jumps, figure-of-eight), all started from that pose:
+
+| Controller | Gaze error (mean) | Shoulder | Elbow | Head pitch | Shoulder off the wanted pose |
+|---|---|---|---|---|---|
+| Layer 1 run 3 | 1.2° | −85° | 86° | 5° | 53° |
+| Layer 1 + pull towards the pose (gain 0.05 per step) | 0.9° | −83° | 84° | 5° | 50° |
+| Layer 1 + pull (gain 0.15) | 6.8° | −72° | 80° | 5° | 39° |
+| Layer 1 with shoulder and elbow locked | 37.8° | −32° | 80° | 48° | 0° |
+| **Layer 2 run 4, awake** | 2.6° | −29° | 79° | 49° | 4° |
+
+Layer 1 learned to track from a leaned-back posture with the shoulder at its limit, and it fights any
+correction: a pull either barely changes the posture or ruins tracking. Locking the arm breaks it entirely.
+Layer 2's awake mood, which has a posture term, already tracks from the wanted pose. **The live demos
+therefore use `models/layer2_moods` (awake) for tracking.**
 
 ### Next steps
-1. Three seeds of run 4's config to check the result is typical (`bash scripts/train_seeds.sh configs/layer2_moods.yaml`;
+1. Three seeds of run 4's config to check the result is typical (`bash scripts/train/train_seeds.sh configs/layer2_moods.yaml`;
    then `evaluate_moods.py` per run).
 2. Add excited and shy (already defined in `style.py`; add them to `moods:` in the config) and retrain.
    The one-hot input has room for all five moods already.

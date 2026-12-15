@@ -3,7 +3,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from dume.sim.lamp import JOINTS, MOTORS, load_model
+from jerry.sim.lamp import JOINTS, MOTORS, load_model
 
 
 @pytest.fixture(scope="module")

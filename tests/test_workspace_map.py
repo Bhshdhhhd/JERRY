@@ -3,11 +3,11 @@ import mujoco
 import numpy as np
 import pytest
 
-from dume import MODEL_XML
-from dume.behavior.sleep import POSE_ACTIVE, ScanAnimation, SleepController, State
-from dume.perception.workspace_map import (DESK, FREE, OCCUPIED, ROBOT_BODIES, UNKNOWN, RobotSampler,
+from jerry import MODEL_XML
+from jerry.behavior.sleep import POSE_ACTIVE, ScanAnimation, SleepController, State
+from jerry.perception.workspace_map import (DESK, FREE, OCCUPIED, ROBOT_BODIES, UNKNOWN, RobotSampler,
                                            ScanRecorder, WorkspaceMap)
-from dume.sim.lamp import JOINTS, MOTORS
+from jerry.sim.lamp import JOINTS, MOTORS
 
 SCENE = MODEL_XML.parent / "scene_desk.xml"
 

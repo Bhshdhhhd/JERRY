@@ -3,9 +3,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from dume.behavior.sleep import (POSE_ACTIVE, POSE_ASLEEP, SleepController, State, ease, falling_asleep,
+from jerry.behavior.sleep import (POSE_ACTIVE, POSE_ASLEEP, SleepController, State, ease, falling_asleep,
                                  waking_fast, waking_slow)
-from dume.sim.lamp import JOINTS, MOTORS, load_model
+from jerry.sim.lamp import JOINTS, MOTORS, load_model
 
 DT = 0.02
 STILL = np.array([0.6, 0.0, 0.4])

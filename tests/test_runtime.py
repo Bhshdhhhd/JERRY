@@ -2,13 +2,13 @@
 import numpy as np
 import pytest
 
-from dume import REPO_ROOT
-from dume.behavior.sleep import State
-from dume.envs.gaze_env import DumeGazeEnv
-from dume.runtime.live import LampRuntime
+from jerry import REPO_ROOT
+from jerry.behavior.sleep import State
+from jerry.envs.gaze_env import JerryGazeEnv
+from jerry.runtime.live import LampRuntime
 
-L1 = next(iter(sorted((REPO_ROOT / "runs").glob("layer1_run3_*"))), None)
-L2 = next(iter(sorted((REPO_ROOT / "runs").glob("layer2_run4_*"))), None)
+L1 = REPO_ROOT / "models" / "layer1_gaze"
+L2 = REPO_ROOT / "models" / "layer2_moods"
 
 
 def start(env):
@@ -29,7 +29,7 @@ def step(rt, env, n=1):
 
 
 def test_moving_a_slider_wakes_the_lamp_while_falling_asleep():
-    env = DumeGazeEnv(); start(env)
+    env = JerryGazeEnv(); start(env)
     rt = LampRuntime(env); rt.reset(env.d.time)
     rt.press("sleep"); step(rt, env, 150)                # 3 s into falling asleep
     assert rt.ctl.state == State.FALLING_ASLEEP
@@ -38,7 +38,7 @@ def test_moving_a_slider_wakes_the_lamp_while_falling_asleep():
 
 
 def test_brightness_slider_wakes_it_from_sleep():
-    env = DumeGazeEnv(); start(env)
+    env = JerryGazeEnv(); start(env)
     rt = LampRuntime(env); rt.reset(env.d.time)
     rt.press("sleep"); step(rt, env, 520)
     assert rt.ctl.state == State.ASLEEP
@@ -46,14 +46,14 @@ def test_brightness_slider_wakes_it_from_sleep():
     assert step(rt, env).state == State.WAKING_SLOW
 
 
-@pytest.mark.skipif(L1 is None or L2 is None, reason="needs runs/layer1_run3_* and runs/layer2_run4_*")
+
 def test_layer1_awake_plus_curious_and_sleepy_from_layer2():
-    from dume.envs.mood_env import DumeMoodEnv
-    from dume.utils.config import load_config
-    from dume.utils.policy import TrainedPolicy
-    env = DumeGazeEnv(**load_config(L1 / "config.yaml")["env"].get("kwargs", {})); start(env)
+    from jerry.envs.mood_env import JerryMoodEnv
+    from jerry.utils.config import load_config
+    from jerry.utils.policy import TrainedPolicy
+    env = JerryGazeEnv(**load_config(L1 / "config.yaml")["env"].get("kwargs", {})); start(env)
     rt = LampRuntime(env, TrainedPolicy(L1))
-    env2 = DumeMoodEnv(**load_config(L2 / "config.yaml")["env"].get("kwargs", {}))
+    env2 = JerryMoodEnv(**load_config(L2 / "config.yaml")["env"].get("kwargs", {}))
     env2.reset(seed=0)
     assert set(rt.add_mood_policy(env2, TrainedPolicy(L2))) == {"curious", "sleepy"}
     assert rt.routes["awake"][0] is env and rt.routes["curious"][0] is env2
@@ -68,12 +68,11 @@ def test_layer1_awake_plus_curious_and_sleepy_from_layer2():
         rt.set_mood("shy")
 
 
-@pytest.mark.skipif(L1 is None, reason="needs runs/layer1_run3_*")
 def test_pausing_tracking_stops_the_policy_and_resuming_restarts_it():
-    from dume.sim.sensors import target_path
-    from dume.utils.config import load_config
-    from dume.utils.policy import TrainedPolicy
-    env = DumeGazeEnv(**load_config(L1 / "config.yaml")["env"].get("kwargs", {})); start(env)
+    from jerry.sim.sensors import target_path
+    from jerry.utils.config import load_config
+    from jerry.utils.policy import TrainedPolicy
+    env = JerryGazeEnv(**load_config(L1 / "config.yaml")["env"].get("kwargs", {})); start(env)
     rt = LampRuntime(env, TrainedPolicy(L1)); rt.reset(env.d.time)
 
     def follow(n):
@@ -90,3 +89,28 @@ def test_pausing_tracking_stops_the_policy_and_resuming_restarts_it():
     rt.tracking = True
     follow(25)
     assert not np.allclose(env.d.ctrl[env.act], held)
+
+
+def test_jacobian_baseline_runs_in_the_live_runtime():
+    from jerry.controllers.jacobian import JacobianTracker
+    from jerry.sim.lamp import gaze_error
+    env = JerryGazeEnv(); start(env)
+    env.d.mocap_pos[0] = [0.55, 0.15, 0.40]
+    rt = LampRuntime(env, JacobianTracker(env)); rt.reset(env.d.time)
+    step(rt, env, 100)
+    assert np.degrees(gaze_error(env.d, env.d.mocap_pos[0])) < 5
+
+
+def test_released_models_load_and_old_env_ids_still_work():
+    import gymnasium as gym
+    from jerry.utils.config import load_config
+    from jerry.utils.policy import TrainedPolicy
+    for d, n_obs in ((L1, 23), (L2, 28)):
+        cfg = load_config(d / "config.yaml")["env"]
+        assert cfg["id"].startswith("Jerry")
+        env = gym.make(cfg["id"], **cfg.get("kwargs", {}))
+        obs, _ = env.reset(seed=0)
+        assert obs.shape == (n_obs,)
+        action, _ = TrainedPolicy(d).predict(obs)
+        assert action.shape == (5,)
+    assert gym.make("DumeGaze-v0").unwrapped.__class__.__name__ == "JerryGazeEnv"
