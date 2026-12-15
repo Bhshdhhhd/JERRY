@@ -14,10 +14,11 @@ along the bottom of the 3D view update live, with telemetry in the top-right cor
                       policy: --track or Enter turns on a simple camera tracker (head pan + pitch).
   Sleep / wake        F8 falls asleep (about 10 s), F9 wakes up (slow 5 s if asleep, fast if still dozing off);
                       it also dozes off by itself after 30 s with no activity at all (no key, no slider,
-                      no camera move, target still). Moving any Control slider (joints, brightness,
-                      mood) or pressing F9 wakes it, also halfway through falling asleep.
-  Moods               slider 'mood_select': 0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.
-                      Add moods from another trained run with --moods-from (see below).
+                      no camera move, target still). Moving any Control slider (joints, brightness)
+                      or pressing F9 wakes it, also halfway through falling asleep.
+  Moods               The 'mood' row shows what the lamp is actually doing right now: the policy's
+                      mood while awake, and 'sleepy (falling asleep)', 'asleep', 'waking up' or
+                      'scanning' while a behaviour runs.
   Scan                F10: the lamp rises, turns a slow full circle (about 40 s) while its depth camera
                       scans the room, then builds a 3D map of what is around it. Saved to
                       results/scans/scan_<time>/ (map.npz, points.ply, topdown.png, frames.npz).
@@ -30,7 +31,7 @@ Run (macOS needs mjpython for this kind of viewer):
     mjpython scripts/view_live.py --track      # head follows the target
     mjpython scripts/view_live.py --track --moving   # target moves on its own and the head follows
     mjpython scripts/view_live.py --policy runs/layer1_gaze_...   # the trained RL policy drives the lamp
-    mjpython scripts/view_live.py --policy runs/layer2_moods_...  # mood policy; switch with the mood_select slider
+    mjpython scripts/view_live.py --policy runs/layer2_moods_...  # mood policy
     mjpython scripts/view_live.py --scene desk --policy runs/layer2_run4_...  # desk scene; press F10 to scan
     # Layer 1 run 3 for 'awake' tracking, plus curious and sleepy from Layer 2 run 4:
     mjpython scripts/view_live.py --policy runs/layer1_run3_20261212-0139_s0 \
@@ -106,7 +107,6 @@ def main():
     from dume.perception.workspace_map import ScanRecorder, save_scan
     from dume.envs.gaze_env import DumeGazeEnv
     from dume.envs.mood_env import DumeMoodEnv
-    from dume.envs.rewards.style import MOODS
     from dume.runtime.live import LampRuntime
     from dume.utils.config import load_config
     from dume.utils.policy import TrainedPolicy
@@ -141,16 +141,12 @@ def main():
         print(f"Moods from {run_dir}: {', '.join(added) or 'none new'}")
     runtime.set_mood(runtime.mood)
     runtime.reset(d.time)
-    mood_id = m.actuator("mood_select").id
-    has_moods = len(runtime.moods) > 1
-    d.ctrl[mood_id] = MOODS.index(runtime.mood) if runtime.mood in MOODS else 4
-    if has_moods:
-        print(f"Moods available: {', '.join(runtime.moods)}. mood_select slider: "
-              "0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.")
+    if len(runtime.moods) > 1:
+        print(f"Moods available: {', '.join(runtime.moods)}.")
     print("Enter: pause/resume tracking   F8: fall asleep   F9: wake up   F10: scan the room   "
           "(dozes off after 30 s with no activity)")
     last_cam = None
-    state = {"track": args.track, "scan": ""}
+    state = {"track": args.track, "scan": "", "mood": runtime.mood}
     scan = {"rec": None}
 
     def on_key(key):
@@ -163,6 +159,14 @@ def main():
             runtime.press("wake")
         elif key == KEY_F10:
             runtime.press("scan")
+
+    def mood_now(st):
+        """What the lamp is actually doing right now, for the 'mood' row."""
+        if st == State.AWAKE:
+            return runtime.mood + ("" if runtime.tracking else "  (tracking paused)")
+        return {State.FALLING_ASLEEP: "sleepy  (falling asleep)", State.ASLEEP: "asleep",
+                State.WAKING_SLOW: "waking up", State.WAKING_FAST: "waking up",
+                State.SCANNING: "scanning"}.get(st, st.value)
 
     with mujoco.viewer.launch_passive(m, d, key_callback=on_key) as viewer:
         with viewer.lock():                           # start framed on the lamp and the target
@@ -177,18 +181,13 @@ def main():
                 if args.moving:
                     d.mocap_pos[0] = target_path(d.time)
                 env._target_vel = (d.mocap_pos[0] - old) / env.dt
-                if has_moods:                         # the mood_select slider picks the mood
-                    wanted = MOODS[int(round(float(np.clip(d.ctrl[mood_id], 0, len(MOODS) - 1))))]
-                    state["mood"] = wanted if wanted in runtime.moods else f"{wanted} (not trained)"
-                    if wanted in runtime.moods and wanted != runtime.mood:
-                        runtime.set_mood(wanted)
-                        runtime.ctl.note_activity(d.time, wake=True)
                 cam_now = np.r_[viewer.cam.lookat, viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation]
                 if last_cam is not None and np.abs(cam_now - last_cam).max() > 1e-4:
                     runtime.ctl.note_activity(d.time)   # moving the view keeps it awake (does not wake it)
                 last_cam = cam_now
                 cmd = runtime.control(d.time)         # sleep/wake behaviour, then the policy if awake
                 state["behaviour"] = cmd.state.value
+                state["mood"] = mood_now(cmd.state)   # updated every control step
                 if cmd.state == State.SCANNING and scan["rec"] is None:
                     scan["rec"] = ScanRecorder(m, d)
                     state["scan"] = "scanning..."
@@ -253,13 +252,13 @@ def main():
 
                 names = ["J1 base yaw", "J2 shoulder", "J3 elbow", "J4 head pitch", "J5 head pan"]
                 left = "\n".join(names + ["", "gaze error", "target (true)", "target (sensed)",
-                                          "brightness", "tracking", "state"] + (["mood"] if "mood" in state else [])
+                                          "brightness", "tracking", "state"] + ["mood"]
                                  + (["scan"] if state["scan"] else []))
                 right = "\n".join([f"{a:6.1f} deg {t:6.3f} Nm" for a, t in zip(q, tau)] +
                                   ["", f"{gaze_err:.1f} deg", f"{surface:.2f} m", f"{sensed:.2f} m",
                                    f"{bright:.2f}", "ON (Enter)" if state["track"] else "off (Enter)",
                                    f"{state.get('behaviour', 'awake')}  (F8 sleep, F9 wake, F10 scan)"]
-                                  + ([state["mood"]] if "mood" in state else [])
+                                  + [state["mood"]]
                                   + ([state["scan"]] if state["scan"] else []))
                 viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_100, mujoco.mjtGridPos.mjGRID_TOPRIGHT,
                                   left, right))

@@ -294,9 +294,6 @@ XML = f'''<!--
          the viewer's Control panel. run_lamp.py reads it and sets the face glow and the lamp light.
          Leave it out of the RL action space. -->
     <general name="lamp_brightness" joint="j5_head_pan" gainprm="0" biasprm="0 0 0" ctrlrange="0 1"/>
-    <!-- Layer 2 mood selector, 0 = curious, 1 = shy, 2 = excited, 3 = sleepy, 4 = awake (rounded).
-         Also zero force: only a slider for scripts/view_live.py. Leave it out of the RL action space. -->
-    <general name="mood_select" joint="j5_head_pan" gainprm="0" biasprm="0 0 0" ctrlrange="0 4"/>
   </actuator>
 
   <sensor>
@@ -323,21 +320,21 @@ XML = f'''<!--
     <framepos name="target_pos" objtype="site" objname="target_site"/>
   </sensor>
 
-  <!-- Poses (radians). ctrl = qpos so the motors hold the pose, then lamp brightness and mood. Order: J1..J5, brightness, mood. -->
+  <!-- Poses (radians). ctrl = qpos so the motors hold the pose, then lamp brightness. Order: J1..J5, brightness. -->
   <keyframe>
     <!-- The original sketch: lower arm back 35 deg, upper arm up 40 deg, neck upright, head level. -->
-    <key name="sketch" qpos="0 -0.6109 1.4835 0.8727 0" ctrl="0 -0.6109 1.4835 0.8727 0 1 0"/>
+    <key name="sketch" qpos="0 -0.6109 1.4835 0.8727 0" ctrl="0 -0.6109 1.4835 0.8727 0 1"/>
     <!-- Glance: the sketch pose with the head turned 30 deg to the lamp's left. -->
-    <key name="glance" qpos="0 -0.6109 1.4835 0.8727 0.5236" ctrl="0 -0.6109 1.4835 0.8727 0.5236 1 0"/>
+    <key name="glance" qpos="0 -0.6109 1.4835 0.8727 0.5236" ctrl="0 -0.6109 1.4835 0.8727 0.5236 1"/>
     <!-- Upright lower arm, upper arm level, neck upright, head looking straight ahead. -->
-    <key name="home" qpos="0 0 1.5708 1.5708 0" ctrl="0 0 1.5708 1.5708 0 1 0"/>
+    <key name="home" qpos="0 0 1.5708 1.5708 0" ctrl="0 0 1.5708 1.5708 0 1"/>
     <!-- Sleep: lower arm leaning back, upper arm folded down over it, head looking at the desk.
          About 13 cm tall, 17 mm clear of the desk. -->
-    <key name="sleep" qpos="0 -1.2217 2.8798 0.6981 0" ctrl="0 -1.2217 2.8798 0.6981 0 1 0"/>
+    <key name="sleep" qpos="0 -1.2217 2.8798 0.6981 0" ctrl="0 -1.2217 2.8798 0.6981 0 1"/>
     <!-- Designed by the user (14 Dec 2026) with the viewer sliders:
          active = the normal awake pose; asleep = the rest pose the lamp falls asleep into (light off). -->
-    <key name="active" qpos="0.2 -0.475 1.4 0.916 0.11" ctrl="0.2 -0.475 1.4 0.916 0.11 1 4"/>
-    <key name="asleep" qpos="0.2 -1.17 2.6 0.627 0" ctrl="0.2 -1.17 2.6 0.627 0 0 4"/>
+    <key name="active" qpos="0.2 -0.475 1.4 0.916 0.11" ctrl="0.2 -0.475 1.4 0.916 0.11 1"/>
+    <key name="asleep" qpos="0.2 -1.17 2.6 0.627 0" ctrl="0.2 -1.17 2.6 0.627 0 0"/>
   </keyframe>
 </mujoco>
 '''
