@@ -9,8 +9,9 @@ along the bottom of the 3D view update live, with telemetry in the top-right cor
   Move the head/target  double-click the sphere, then Ctrl + right-drag (moves it sideways)
                         or Ctrl + left-drag (rotates); it stays where you leave it
   Load a pose         left panel > Simulation > Key, pick a pose, press Load key
-  Tracking            start with --track, or press Enter in the viewer to toggle it
-                      (head pan + pitch follow the target)
+  Tracking            Enter toggles it. With --policy: Enter pauses the trained policy (the lamp holds
+                      still and the joint sliders move it) and Enter again resumes it. Without a
+                      policy: --track or Enter turns on a simple camera tracker (head pan + pitch).
   Sleep / wake        F8 falls asleep (about 10 s), F9 wakes up (slow 5 s if asleep, fast if still dozing off);
                       it also dozes off by itself after 30 s with no activity at all (no key, no slider,
                       no camera move, target still). Moving any Control slider (joints, brightness,
@@ -119,7 +120,7 @@ def main():
     policy = None
     if args.policy:
         env, policy = build(args.policy)
-        args.track = False          # the policy does the tracking, not the pixel controller
+        args.track = True           # Enter pauses/resumes the policy (starts tracking)
         print(f"Policy: {policy.model_path}")
     else:
         env = DumeGazeEnv(xml_path=xml_path)
@@ -146,7 +147,8 @@ def main():
     if has_moods:
         print(f"Moods available: {', '.join(runtime.moods)}. mood_select slider: "
               "0 curious, 1 shy, 2 excited, 3 sleepy, 4 awake.")
-    print("F8: fall asleep   F9: wake up   F10: scan the room   (dozes off after 30 s with no activity)")
+    print("Enter: pause/resume tracking   F8: fall asleep   F9: wake up   F10: scan the room   "
+          "(dozes off after 30 s with no activity)")
     last_cam = None
     state = {"track": args.track, "scan": ""}
     scan = {"rec": None}
@@ -154,6 +156,7 @@ def main():
     def on_key(key):
         if key == KEY_ENTER:
             state["track"] = not state["track"]
+            runtime.tracking = state["track"]      # with a policy: pause it / let it track again
         elif key == KEY_F8:
             runtime.press("sleep")
         elif key == KEY_F9:
@@ -231,7 +234,7 @@ def main():
                 panels, hit, sensed = render_feeds(lamp, state)
 
                 # Steer the head toward the detected target.
-                if hit and state["track"] and runtime.ctl.state == State.AWAKE:
+                if hit and state["track"] and policy is None and runtime.ctl.state == State.AWAKE:
                     ex, ey = (hit[0] - TW / 2) / (TW / 2), (hit[1] - TH / 2) / (TH / 2)
                     with viewer.lock():
                         d.ctrl[lamp.pan] = np.clip(d.ctrl[lamp.pan] - 0.2 * ex, lamp.lo[lamp.pan], lamp.hi[lamp.pan])

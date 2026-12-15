@@ -30,6 +30,8 @@ class LampRuntime:
         self.ctl = controller or SleepController()
         self.brightness = Brightness(env.m)
         self._written = None              # control values this runtime wrote last step
+        self.tracking = True              # False: the policy is paused; the lamp holds still and the
+                                          # joint sliders drive it (sleep/wake/scan still work)
         self.routes = {}                  # mood -> (env, policy)
         if policy is not None:
             for mood in (env.moods if hasattr(env, "set_mood") else ("awake",)):
@@ -88,7 +90,7 @@ class LampRuntime:
             cmd.q[0] -= 2 * np.pi * turns
         if cmd.policy:
             env, policy = self.routes.get(self.mood, (e, None))
-            if policy is not None:
+            if policy is not None and self.tracking:
                 env._target_vel = e._target_vel
                 action, _ = policy.predict(env.observe())
                 env.prev_action = env.apply_action(action)

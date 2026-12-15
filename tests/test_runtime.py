@@ -66,3 +66,27 @@ def test_layer1_awake_plus_curious_and_sleepy_from_layer2():
     assert env2.d is env.d                               # both policies drive one simulation
     with pytest.raises(ValueError):
         rt.set_mood("shy")
+
+
+@pytest.mark.skipif(L1 is None, reason="needs runs/layer1_run3_*")
+def test_pausing_tracking_stops_the_policy_and_resuming_restarts_it():
+    from dume.sim.sensors import target_path
+    from dume.utils.config import load_config
+    from dume.utils.policy import TrainedPolicy
+    env = DumeGazeEnv(**load_config(L1 / "config.yaml")["env"].get("kwargs", {})); start(env)
+    rt = LampRuntime(env, TrainedPolicy(L1)); rt.reset(env.d.time)
+
+    def follow(n):
+        for _ in range(n):
+            env.d.mocap_pos[0] = target_path(env.d.time)
+            step(rt, env)
+
+    follow(50)
+    rt.tracking = False
+    held = env.d.ctrl[env.act].copy()
+    follow(100)                                          # the ball keeps moving
+    np.testing.assert_allclose(env.d.ctrl[env.act], held)  # the lamp does not follow it
+    assert rt.ctl.state == State.AWAKE
+    rt.tracking = True
+    follow(25)
+    assert not np.allclose(env.d.ctrl[env.act], held)
