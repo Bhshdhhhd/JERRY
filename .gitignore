@@ -16,3 +16,4 @@ results/scans/
 .idea/
 .vscode/
 .ipynb_checkpoints/
+MUJOCO_LOG.TXT
