@@ -46,7 +46,7 @@ The full plan, with the acceptance criteria for each milestone, is in [docs/ROAD
 Needs Python 3.10+ (developed on Python 3.11, macOS on Apple silicon; also tested on Linux).
 
 ```bash
-git clone <repo-url> JERRY && cd JERRY
+git clone https://github.com/Bhshdhhhd/JERRY.git && cd JERRY
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 make test            # 55 tests, under a minute
